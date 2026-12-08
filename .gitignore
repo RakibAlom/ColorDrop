@@ -1,0 +1,28 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+deploy-web/
+*.log
+*.bak
+.DS_Store
+Thumbs.db
+
+# Compiled mobile binaries (upload these via GitHub Releases, not Git commits!)
+*.apk
+*.aab
+
+# Android Gradle build caches & local paths
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/public/
+
+# PRIVATE SECRETS — NEVER COMMIT TO GITHUB!
+backend/config.php
+android/keystore/
+android/keystore.properties
+*.jks
+*.keystore
+.env
+.env.*

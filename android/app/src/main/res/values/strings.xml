@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ColorDrop: Color Sort Puzzle</string>
+    <string name="title_activity_main">ColorDrop: Color Sort Puzzle</string>
+    <string name="package_name">com.rakibalom.colordrop</string>
+    <string name="custom_url_scheme">com.rakibalom.colordrop</string>
+</resources>

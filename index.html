@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#0b1038" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png" />
+  <title>ColorDrop: Color Sort Puzzle</title>
+</head>
+<body class="theme-midnight-aurora">
+  <div id="app">
+    <!-- Rich Animated World Theme Backdrop Layer -->
+    <div id="theme-scene-layer" class="theme-scene-layer" aria-hidden="true"></div>
+
+    <!-- Top AdMob Safe Rail (simulation in browser; native AdMob overlays this reserved space) -->
+    <div id="ad-top-rail" class="ad-top-rail" aria-hidden="true">
+      <div class="ad-rail-inner">
+        <span class="ad-badge">AD</span>
+        <span class="ad-preview-text">Adaptive Top Banner • Safe Spacing Active</span>
+      </div>
+    </div>
+
+    <!-- Animated Studio Splash Screen -->
+    <section id="splash-screen" class="splash-screen">
+      <div class="splash-content">
+        <div class="splash-hero-bottles" id="splash-bottles"></div>
+        <h1 class="game-logo-title">
+          <span class="logo-color">Color</span><span class="logo-drop">Drop</span>
+        </h1>
+        <p class="splash-subtitle">10,000+ CRYSTAL WATER PUZZLES</p>
+        <div class="splash-loader">
+          <div class="splash-loader-fill"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Studio 5-Tab Hub Shell (Home / Map / Shop / Ranks / Profile) -->
+    <section id="hub-screen" class="screen hub-screen hidden">
+      <!-- Persistent Studio Top HUD -->
+      <header class="studio-top-bar">
+        <div class="top-bar-left">
+          <div class="cream-coin-pill" id="home-coins-pill">
+            <span class="coin-drop-emblem" id="home-coin-icon"></span>
+            <span class="coin-amount" id="home-coins">250</span>
+            <button class="coin-add-circle" id="home-btn-free-coins" title="Free Coins">+</button>
+          </div>
+          <div class="star-chip" id="home-stars-pill" title="Total Stars">
+            <span class="star-chip-ico" id="home-star-ico"></span>
+            <span id="home-stat-stars-top">0</span>
+          </div>
+        </div>
+
+        <div class="top-bar-right">
+          <button class="studio-ico-btn s-blue" id="home-btn-sound" title="Sound" aria-label="Toggle Sound"></button>
+          <button class="studio-ico-btn s-purple" id="home-btn-settings" title="Settings" aria-label="Settings"></button>
+        </div>
+      </header>
+
+      <!-- Scrollable Tab Viewport -->
+      <div class="hub-tab-viewport">
+        <!-- TAB 1: HOME HUB -->
+        <div id="tab-home" class="tab-panel active">
+          <div class="home-stage-wrap">
+            <!-- Floating Side Shortcut Rail (Left: Spin & 7-Day; Right: Quests & Daily) -->
+            <div class="side-rail left">
+              <button class="side-float-btn f-gold" id="home-btn-spin">
+                <span class="side-ico" id="ico-spin"></span>
+                <span>Spin</span>
+                <span class="notif-dot hidden" id="home-dot-spin"></span>
+              </button>
+              <button class="side-float-btn f-pink" id="home-btn-streak">
+                <span class="side-ico" id="ico-streak"></span>
+                <span>Bonus</span>
+                <span class="notif-dot hidden" id="home-dot-streak"></span>
+              </button>
+              <button class="side-float-btn f-green" id="home-btn-invite">
+                <span class="side-ico" style="font-size:21px;line-height:1;align-items:center;justify-content:center;">🎁</span>
+                <span>Invite</span>
+              </button>
+            </div>
+
+            <div class="home-center-hero">
+              <div class="home-hero-bottles" id="home-hero-bottles"></div>
+              <h1 class="game-logo-title home-logo">
+                <span class="logo-color">Color</span><span class="logo-drop">Drop</span>
+              </h1>
+              <div class="home-world-badge" id="home-world-badge">10,000+ Levels • Crystal Sort</div>
+            </div>
+
+            <div class="side-rail right">
+              <button class="side-float-btn f-indigo" id="home-btn-quests">
+                <span class="side-ico" id="ico-quests"></span>
+                <span>Quests</span>
+                <span class="notif-dot hidden" id="home-dot-quests"></span>
+              </button>
+              <button class="side-float-btn f-teal" id="home-btn-daily">
+                <span class="side-ico" id="ico-daily"></span>
+                <span>Daily</span>
+                <span class="notif-dot hidden" id="home-dot-calendar"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Level Milestone Treasure Chest Track -->
+          <button class="milestone-chest-card" id="home-btn-chest">
+            <div class="milestone-chest-ico" id="ico-milestone-chest"></div>
+            <div class="milestone-chest-info">
+              <div class="milestone-chest-top">
+                <span class="milestone-title" id="milestone-title">Level Chest Reward</span>
+                <span class="milestone-count" id="milestone-count">0 / 5</span>
+              </div>
+              <div class="milestone-bar">
+                <div class="milestone-bar-fill" id="milestone-bar-fill" style="width:0%"></div>
+              </div>
+            </div>
+          </button>
+
+          <!-- Main Glossy 3D Play CTA -->
+          <div class="home-cta-stack">
+            <button class="play-cta-3d" id="home-btn-play">
+              <span class="play-cta-ico" id="home-play-icon"></span>
+              <span id="home-play-label">PLAY LEVEL 1</span>
+            </button>
+
+            <div class="home-mini-stats">
+              <div class="mini-stat">
+                <strong id="home-stat-solved">0</strong>
+                <span>Passed</span>
+              </div>
+              <div class="mini-sep"></div>
+              <div class="mini-stat">
+                <strong id="home-stat-level">1</strong>
+                <span>Unlocked</span>
+              </div>
+              <div class="mini-sep"></div>
+              <div class="mini-stat">
+                <strong id="home-stat-streak">0</strong>
+                <span>Win Streak</span>
+              </div>
+              <div class="mini-sep"></div>
+              <div class="mini-stat">
+                <strong id="home-stat-skins">1/10</strong>
+                <span>Bottles</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: WINDING LEVEL MAP (1–10,000+ UNLIMITED) -->
+        <div id="tab-map" class="tab-panel hidden">
+          <div class="panel-banner-header">
+            <div class="panel-banner-title">Saga Level Map</div>
+            <div class="panel-banner-sub" id="map-chapter-subtitle">Chapter 1 • Levels 1 – 50 of 10,000+</div>
+          </div>
+
+          <div class="map-chapter-controls">
+            <button class="chap-btn" id="map-prev-chap">◀ Prev</button>
+            <button class="chap-btn current" id="map-jump-cur">My Level</button>
+            <button class="chap-btn" id="map-next-chap">Next ▶</button>
+          </div>
+
+          <div class="saga-map-scroll" id="saga-map-scroll">
+            <div class="saga-trail" id="saga-trail"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: STUDIO SHOP -->
+        <div id="tab-shop" class="tab-panel hidden">
+          <div class="panel-banner-header">
+            <div class="panel-banner-title">Crystal Shop</div>
+            <div class="panel-banner-sub">Bottles, Worlds, Boosters & Packs</div>
+          </div>
+
+          <div class="shop-subtabs" id="shop-subtabs">
+            <button class="shop-subtab active" data-shop-tab="featured">VIP &amp; Gold</button>
+            <button class="shop-subtab" data-shop-tab="skins">Bottles</button>
+            <button class="shop-subtab" data-shop-tab="themes">Worlds</button>
+            <button class="shop-subtab" data-shop-tab="boosters">Boosters</button>
+          </div>
+
+          <div class="shop-scroll-body" id="shop-scroll-body"></div>
+        </div>
+
+        <!-- TAB 4: DYNAMIC LEADERBOARD (Daily 50 / Weekly 100 / Monthly 500 / All-Time 10K) -->
+        <div id="tab-ranks" class="tab-panel hidden">
+          <div class="lb-purple-header">
+            <div class="lb-header-top">
+              <h2 class="lb-title" id="lb-title">Weekly Rating</h2>
+              <span class="lb-timer-pill" id="lb-timer-pill">⏱ 23h 10m</span>
+            </div>
+            <div class="lb-period-tabs" id="lb-period-tabs">
+              <button class="lb-ptab" data-period="daily">Daily<span>Top 50</span></button>
+              <button class="lb-ptab active" data-period="weekly">Weekly<span>Top 100</span></button>
+              <button class="lb-ptab" data-period="monthly">Monthly<span>Top 500</span></button>
+              <button class="lb-ptab" data-period="all_time">All-Time<span>Top 10K</span></button>
+            </div>
+          </div>
+
+          <div class="lb-scroll-wrap" id="lb-scroll-wrap">
+            <div class="lb-rows" id="lb-rows"></div>
+            <div class="lb-loadmore-wrap" id="lb-loadmore-wrap"></div>
+          </div>
+
+          <!-- Sticky Pinned Current User Row (ALWAYS visible right below Load More / list) -->
+          <div class="lb-pinned-me" id="lb-pinned-me"></div>
+        </div>
+
+        <!-- TAB 5: ACCOUNT, CLOUD SYNC & STATS -->
+        <div id="tab-profile" class="tab-panel hidden">
+          <div class="panel-banner-header">
+            <div class="panel-banner-title">Player Profile</div>
+            <div class="panel-banner-sub" id="profile-sync-badge">Guest Mode • Saved Locally</div>
+          </div>
+
+          <div class="profile-scroll-body" id="profile-scroll-body"></div>
+        </div>
+      </div>
+
+      <!-- Studio 5-Tab Bottom Navigation Dock -->
+      <nav class="studio-bottom-dock" id="hub-bottom-nav">
+        <button class="dock-btn active" data-tab="home">
+          <span class="dock-ico" id="dock-ico-home"></span>
+          <span>Home</span>
+        </button>
+        <button class="dock-btn" data-tab="map">
+          <span class="dock-ico" id="dock-ico-map"></span>
+          <span>Map</span>
+        </button>
+        <button class="dock-btn" data-tab="shop">
+          <span class="dock-ico" id="dock-ico-shop"></span>
+          <span>Shop</span>
+        </button>
+        <button class="dock-btn" data-tab="ranks">
+          <span class="dock-ico" id="dock-ico-ranks"></span>
+          <span>Ranks</span>
+        </button>
+        <button class="dock-btn" data-tab="profile">
+          <span class="dock-ico" id="dock-ico-profile"></span>
+          <span>Account</span>
+        </button>
+      </nav>
+    </section>
+
+    <!-- Full-Screen Crystal Gameplay Screen -->
+    <section id="game-screen" class="screen game-shell hidden">
+      <header class="game-top-hud" id="hud-header">
+        <div class="top-bar-left">
+          <div class="cream-coin-pill compact" id="hud-coins-pill">
+            <span class="coin-drop-emblem" id="hud-coin-icon"></span>
+            <span class="coin-amount" id="hud-coins">250</span>
+          </div>
+          <button class="studio-ico-btn s-blue compact" id="btn-home" title="Home" aria-label="Home"></button>
+        </div>
+
+        <div class="hud-center-title">
+          <div class="level-banner-title" id="hud-level-title">Level 1</div>
+          <div class="level-sub-meta">
+            <span id="hud-solved-count">0 Passed</span>
+            <span>•</span>
+            <span id="hud-moves">0 Moves</span>
+          </div>
+        </div>
+
+        <div class="top-bar-right">
+          <button class="studio-ico-btn s-blue compact" id="btn-restart" title="Restart Level" aria-label="Restart"></button>
+          <button class="studio-ico-btn s-purple compact" id="btn-settings" title="Settings" aria-label="Settings"></button>
+        </div>
+      </header>
+
+      <!-- Special Level Archetype Tags -->
+      <div class="sub-status-bar" id="sub-status-bar">
+        <div class="sub-tags" id="sub-tags"></div>
+      </div>
+
+      <!-- 3D Purple Floating Shelf with Rope-Handled Color Crates -->
+      <div id="crates-tray" class="crates-tray hidden"></div>
+
+      <!-- Level Start Banner -->
+      <div id="level-start-toast" class="level-start-toast hidden">
+        <div class="level-start-eyebrow" id="ls-eyebrow">LEVEL START</div>
+        <div class="level-start-title" id="ls-title">LEVEL 1</div>
+      </div>
+
+      <!-- Floating Combo Banner -->
+      <div id="combo-banner" class="combo-banner hidden" aria-live="polite">
+        <span id="combo-text">2x FLOW COMBO! +20</span>
+      </div>
+
+      <!-- Spacious Crystal Playfield -->
+      <main class="playfield" id="playfield">
+        <div class="tubes-board" id="tubes-board"></div>
+        <svg id="pour-overlay-svg" class="pour-overlay-svg" aria-hidden="true"></svg>
+        <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+      </main>
+
+      <!-- Glossy 3D Purple Squircle Booster Dock (matching UI Examples unnamed (4).webp) -->
+      <footer class="booster-bar" id="action-bar">
+        <button class="booster-squircle b-purple" id="btn-undo" title="Undo Move">
+          <span class="booster-badge" id="badge-undo">3</span>
+          <span class="booster-ico" id="ico-undo"></span>
+          <span class="booster-lbl">Undo</span>
+        </button>
+
+        <button class="booster-squircle b-purple" id="btn-hint" title="Smart Hint">
+          <span class="booster-badge" id="badge-hint">2</span>
+          <span class="booster-ico" id="ico-hint"></span>
+          <span class="booster-lbl">Hint</span>
+        </button>
+
+        <button class="booster-squircle b-purple" id="btn-add-tube" title="Add Extra Bottle">
+          <span class="booster-badge ad-tag" id="badge-tube">AD</span>
+          <span class="booster-ico" id="ico-add-tube"></span>
+          <span class="booster-lbl">+1 Tube</span>
+        </button>
+
+        <button class="booster-squircle b-purple" id="btn-shuffle" title="Shuffle">
+          <span class="booster-badge" id="badge-shuffle">2</span>
+          <span class="booster-ico" id="ico-shuffle"></span>
+          <span class="booster-lbl">Shuffle</span>
+        </button>
+
+        <button class="booster-squircle b-gold skip-btn hidden" id="btn-skip" title="Skip Level">
+          <span class="booster-badge ad-tag">AD</span>
+          <span class="booster-ico" id="ico-skip"></span>
+          <span class="booster-lbl">Skip</span>
+        </button>
+      </footer>
+    </section>
+
+    <!-- Studio Golden-Bordered Modal Root -->
+    <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop" id="modal-backdrop"></div>
+      <div class="modal-card" id="modal-card"></div>
+    </div>
+
+    <!-- Dedicated Ad Overlay (never overwrites underlying Victory/Spin modal) -->
+    <div id="ad-overlay-root" class="modal-root ad-overlay-root hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card" id="ad-overlay-card"></div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

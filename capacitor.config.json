@@ -1,0 +1,21 @@
+{
+  "appId": "com.rakibalom.colordrop",
+  "appName": "ColorDrop: Color Sort Puzzle",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0b1021"
+  },
+  "plugins": {
+    "SafeArea": {
+      "statusBarStyle": "DARK",
+      "navigationBarStyle": "DARK",
+      "detectViewportFitCoverChanges": true,
+      "initialViewportFitCover": true
+    },
+    "StatusBar": {
+      "overlaysWebView": true,
+      "style": "DARK"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "colordrop",
+  "version": "1.0.0",
+  "description": "ColorDrop: Color Sort Puzzle - Mobile Puzzle Game",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:web-deploy": "vite build && node scripts/build-web-deploy.mjs",
+    "preview": "vite preview",
+    "cap:sync": "npx cap sync android",
+    "postinstall": "node scripts/patch-android-plugins.mjs"
+  },
+  "keywords": ["puzzle", "color-sort", "capacitor", "android"],
+  "author": "Rakib Alom",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "vite": "^8.4.1"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "^9.0.0",
+    "@capacitor-community/safe-area": "^8.0.1",
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/cli": "^9.1.0",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/status-bar": "^9.0.2"
+  }
+}
