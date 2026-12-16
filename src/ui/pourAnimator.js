@@ -10,12 +10,25 @@ function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
+function easeOutQuart(t) {
+  return 1 - Math.pow(1 - t, 4);
+}
+
+function easeInQuad(t) {
+  return t * t;
+}
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
 /**
- * Studio Real-Life Fluid-Physics Pour Animation (Concurrent Multi-Pour Safe!):
- * 1. Pivots EXACTLY around the source bottle's mouth rim (.bottle-rim-lip) so zero 20px jump or air-gap ever occurs
- * 2. Internal clipped neck-flow slides liquid visually UP inside the tilted bottle to its lip
- * 3. Live per-frame rim tracking anchors the glossy liquid stream DIRECTLY inside the tilted bottle mouth
- * 4. Smoothly drains source & fills target with undulating meniscus, splash crown, ripples & droplets
+ * Studio v4.1 True Flowing-Liquid Parabolic Pour Physics (Zero-Reflow 60fps, Concurrent-Safe):
+ * - Source bottle glides gracefully BESIDE the target rim (never hovering stiffly on top like a tap!)
+ * - Internal source liquid remains horizontal (gravity counter-rotation) and glides smoothly to the spout
+ * - Flowing multi-segment parabolic gravity arc curves naturally outward from the tilted rim,
+ *   leading head descends into the target liquid BEFORE surface rises, organic flowing shimmer ribbon
+ *   streams down the curve, and the tail cleanly peels off the spout and falls into the pool!
  */
 export async function animatePourTransition({
   boardEl,
@@ -31,7 +44,6 @@ export async function animatePourTransition({
 }) {
   if (!boardEl || !svgEl) return;
 
-  // Defensive fix: ensure intro keyframe fill-mode NEVER blocks inline transform on the 1st pour!
   boardEl.classList.remove('level-intro');
 
   const srcWrap = boardEl.querySelector(`.tube-wrap[data-index="${sourceIdx}"]`);
@@ -48,12 +60,11 @@ export async function animatePourTransition({
     surface: '#9BE8FF',
   };
 
-  // Capture lifted pose if selected, then measure true resting geometry cleanly (zero jump!)
+  // Capture minimal selected lift cleanly before measuring resting layout ONCE
   const wasSelected = srcWrap.classList.contains('selected');
-  const startLiftY = wasSelected ? (isSourceCenterpiece ? -12 : -20) : 0;
-  const startScale = wasSelected ? 1.05 : 1;
+  const startLiftY = wasSelected ? (isSourceCenterpiece ? -10 : -14) : 0;
 
-  srcWrap.classList.remove('selected', 'hint-glow', 'invalid-shake');
+  srcWrap.classList.remove('selected', 'hint-glow', 'invalid-shake', 'valid-target');
   srcWrap.style.animation = 'none';
   srcWrap.style.transition = 'none';
   srcWrap.style.transform = 'none';
@@ -69,33 +80,42 @@ export async function animatePourTransition({
 
   const srcRimCx = srcRimRect ? srcRimRect.left + srcRimRect.width / 2 : srcRect.left + srcRect.width / 2;
   const srcRimCy = srcRimRect ? srcRimRect.top + srcRimRect.height / 2 : srcRect.top + srcRect.height * 0.09;
+  const srcRimHalfW = srcRimRect ? srcRimRect.width * 0.5 : srcRect.width * 0.22;
+
   const dstRimCx = dstRimRect ? dstRimRect.left + dstRimRect.width / 2 : dstRect.left + dstRect.width / 2;
   const dstRimCy = dstRimRect ? dstRimRect.top + dstRimRect.height / 2 : dstRect.top + dstRect.height * 0.09;
+  const dstRimWidthPx = dstRimRect ? dstRimRect.width : dstRect.width * 0.42;
 
-  // Pivot rotation right around the actual bottle mouth rim!
+  // Pivot around the bottle mouth rim center
   const originPctX = srcRect.width > 0 ? ((srcRimCx - srcRect.left) / srcRect.width) * 100 : 50;
   const originPctY = srcRect.height > 0 ? ((srcRimCy - srcRect.top) / srcRect.height) * 100 : 9;
 
-  const pourRight = dstRimCx >= srcRimCx;
-  const rimWidthPx = dstRimRect ? dstRimRect.width : dstRect.width * 0.42;
+  // Pick pouring side (flip gracefully if target is near screen edge so bottle stays inside viewport)
+  let pourRight = dstRimCx >= srcRimCx;
+  if (Math.abs(dstRimCx - srcRimCx) < 12) {
+    pourRight = dstRimCx - playRect.left > playRect.width * 0.5;
+  }
+  const dirSign = pourRight ? 1 : -1;
 
-  // Position tilted bottle mouth directly above the inner rim of the target bottle (real-life vertical pour!)
-  const mouthTargetX = dstRimCx + (pourRight ? -rimWidthPx * 0.14 : rimWidthPx * 0.14);
-  const mouthTargetY = dstRimCy - (isTargetCenterpiece ? 16 : 16);
+  // Position tilted bottle spout naturally BESIDE & slightly above target rim so water flows in a TRUE curved arc!
+  const sideOffsetPx = Math.max(15, Math.min(28, dstRimWidthPx * 0.55 + 9));
+  const mouthTargetX = dstRimCx - dirSign * sideOffsetPx;
+  const mouthTargetY = dstRimCy - (isTargetCenterpiece ? 18 : 16);
 
   const dx = mouthTargetX - srcRimCx;
   const dy = mouthTargetY - srcRimCy;
-  const baseTiltDeg = pourRight ? 74 : -74;
-  const deepTiltDeg = pourRight ? 86 : -86;
+  const approachTiltDeg = dirSign * 56;
+  const deepTiltDeg = dirSign * 78;
 
+  // Natural liquid flow pacing
   const speed = fastMode ? 0.62 : 1;
-  const moveMs = Math.round(245 * speed);
-  const pourMs = Math.round(Math.min(660, (380 + amount * 85) * speed));
-  const returnMs = Math.round(225 * speed);
+  const moveMs = Math.round(230 * speed);
+  const pourMs = Math.round(Math.min(720, (440 + amount * 92) * speed));
+  const returnMs = Math.round(230 * speed);
 
   srcWrap.classList.add('pouring');
-  srcWrap.style.transformOrigin = `${originPctX.toFixed(1)}% ${originPctY.toFixed(1)}%`;
-  srcWrap.style.transform = `translate3d(0px, ${startLiftY}px, 0) scale(${startScale})`;
+  srcWrap.style.transformOrigin = `${originPctX.toFixed(2)}% ${originPctY.toFixed(2)}%`;
+  srcWrap.style.transform = `translate3d(0px, ${startLiftY}px, 0)`;
 
   const srcWaterWorld = srcWrap.querySelector('.water-world');
   const srcVbW = parseFloat(srcWrap.dataset.vbW || (isSourceCenterpiece ? '180' : '100'));
@@ -108,48 +128,47 @@ export async function animatePourTransition({
   const topLayer = srcLayers[srcLayers.length - 1];
   const topLayerYTop = topLayer ? parseFloat(topLayer.dataset.yTop || String(srcLiqTop)) : srcLiqTop;
 
-  // Clipped internal liquid neck-flow inside source bottle so liquid visibly pours FROM INSIDE the bottle!
+  // Smooth internal liquid stream gliding along the lower inner glass wall straight up to the spout lip
   let srcNeckFlow = null;
   if (srcWaterWorld) {
-    srcWaterWorld.style.transformOrigin = `${srcCx}px ${Math.round(srcVbH * 0.56)}px`;
+    srcWaterWorld.style.transformOrigin = `${srcCx}px ${Math.round(srcVbH * 0.54)}px`;
     srcNeckFlow = document.createElementNS(SVG_NS, 'path');
     srcNeckFlow.setAttribute('fill', cInfo.color);
     srcNeckFlow.setAttribute('opacity', '0');
-    const neckHalfW = isSourceCenterpiece ? 20 : 18;
-    const pourSide = pourRight ? 1 : -1;
-    // Runs from inside the bottle body up along the pouring side wall right through the mouth lip!
+    const neckHalfW = isSourceCenterpiece ? 24 : 21;
     srcNeckFlow.setAttribute(
       'd',
-      `M ${srcCx - neckHalfW * 0.6} ${topLayerYTop + 18}
-       L ${srcCx + pourSide * (neckHalfW + 18)} ${topLayerYTop + 18}
-       L ${srcCx + pourSide * (neckHalfW + 4)} 18
-       L ${srcCx - pourSide * (neckHalfW * 0.35)} 22
+      `M ${srcCx - dirSign * (neckHalfW * 0.35)} ${topLayerYTop + 26}
+       L ${srcCx + dirSign * (neckHalfW + 26)} ${topLayerYTop + 26}
+       L ${srcCx + dirSign * (neckHalfW + 10)} 14
+       L ${srcCx - dirSign * (neckHalfW * 0.15)} 18
        Z`
     );
     srcWaterWorld.appendChild(srcNeckFlow);
   }
 
-  // Phase 1: Silky parabolic glide & tilt into mouth-to-mouth pouring pose
+  // Phase 1: Silky curved glide beside target opening + natural tilt as liquid flows toward lip
   await runAnimationLoop(moveMs, (p) => {
-    const ease = easeInOutCubic(p);
-    const arcLift = Math.sin(p * Math.PI) * -26;
-    const curX = dx * ease;
-    const curY = startLiftY * (1 - ease) + dy * ease + arcLift;
-    const curScale = startScale + (1 - startScale) * ease;
-    const curDeg = baseTiltDeg * easeOutCubic(p);
+    const posEase = easeInOutCubic(p);
+    const tiltEase = easeOutCubic(clamp01((p - 0.1) / 0.9));
+    const arcLift = Math.sin(p * Math.PI) * -22;
+    const curX = dx * posEase;
+    const curY = startLiftY * (1 - posEase) + dy * posEase + arcLift;
+    const curDeg = approachTiltDeg * tiltEase;
 
-    srcWrap.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${curDeg.toFixed(2)}deg) scale(${curScale.toFixed(3)})`;
+    srcWrap.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${curDeg.toFixed(2)}deg)`;
     if (srcWaterWorld) {
-      const counter = (pourRight ? -52 : 52) * ease;
-      srcWaterWorld.style.transform = `rotate(${counter.toFixed(2)}deg) scale(${(1 + 0.2 * ease).toFixed(3)})`;
+      // Counter-rotate liquid to stay naturally level with gravity as bottle tilts
+      const counter = -curDeg * 0.78;
+      srcWaterWorld.style.transform = `rotate(${counter.toFixed(2)}deg) scale(${(1 + 0.18 * tiltEase).toFixed(3)})`;
     }
     if (srcNeckFlow) {
-      const neckVis = p > 0.55 ? (p - 0.55) / 0.45 : 0;
-      srcNeckFlow.setAttribute('opacity', String(Math.min(0.96, neckVis)));
+      const neckVis = p > 0.45 ? (p - 0.45) / 0.55 : 0;
+      srcNeckFlow.setAttribute('opacity', String(Math.min(0.95, neckVis)));
     }
   });
 
-  // Phase 2: Real-time liquid stream anchored INSIDE tilted bottle lip + rising wave inside target
+  // Phase 2: Real-life parabolic flowing liquid arc (Head Descent -> Continuous Stream -> Tail Detach)
   const dstWaterWorld = dstWrap.querySelector('.water-world');
   const dstVbW = parseFloat(dstWrap.dataset.vbW || (isTargetCenterpiece ? '180' : '100'));
   const dstVbH = parseFloat(dstWrap.dataset.vbH || (isTargetCenterpiece ? '230' : '274'));
@@ -166,6 +185,7 @@ export async function animatePourTransition({
   let risingRect = null;
   let risingWave = null;
   let risingWaveHighlight = null;
+  let risingBubbles = [];
 
   if (dstWaterWorld) {
     const oldMeniscus = dstWaterWorld.querySelector('.water-meniscus');
@@ -187,12 +207,20 @@ export async function animatePourTransition({
 
     risingWaveHighlight = document.createElementNS(SVG_NS, 'path');
     risingWaveHighlight.setAttribute('fill', 'none');
-    risingWaveHighlight.setAttribute('stroke', 'rgba(255,255,255,0.85)');
-    risingWaveHighlight.setAttribute('stroke-width', '2.2');
+    risingWaveHighlight.setAttribute('stroke', 'rgba(255,255,255,0.84)');
+    risingWaveHighlight.setAttribute('stroke-width', '2.1');
     dstWaterWorld.appendChild(risingWaveHighlight);
+
+    risingBubbles = Array.from({ length: 5 }, (_, bi) => {
+      const b = document.createElementNS(SVG_NS, 'circle');
+      b.setAttribute('fill', 'rgba(255,255,255,0.65)');
+      b.setAttribute('r', String(bi % 2 === 0 ? 2.2 : 1.5));
+      dstWaterWorld.appendChild(b);
+      return { el: b, ox: (bi - 2) * 9, phase: bi * 0.19 };
+    });
   }
 
-  // Isolated per-pour SVG FX group (100% safe for multiple simultaneous pours!)
+  // Per-pour isolated SVG overlay
   const fxGroup = document.createElementNS(SVG_NS, 'g');
   const uid = `ps${Math.random().toString(36).slice(2, 8)}`;
 
@@ -200,8 +228,8 @@ export async function animatePourTransition({
   defs.innerHTML = `
     <linearGradient id="sg-${uid}" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="${cInfo.deep}"/>
-      <stop offset="32%" stop-color="${cInfo.color}"/>
-      <stop offset="62%" stop-color="${cInfo.highlight}"/>
+      <stop offset="28%" stop-color="${cInfo.color}"/>
+      <stop offset="64%" stop-color="${cInfo.highlight}"/>
       <stop offset="100%" stop-color="${cInfo.color}"/>
     </linearGradient>
   `;
@@ -209,191 +237,242 @@ export async function animatePourTransition({
 
   const streamRibbon = document.createElementNS(SVG_NS, 'path');
   streamRibbon.setAttribute('fill', `url(#sg-${uid})`);
-  streamRibbon.style.filter = `drop-shadow(0 0 6px ${cInfo.surface})`;
 
-  const streamGloss = document.createElementNS(SVG_NS, 'path');
-  streamGloss.setAttribute('fill', 'none');
-  streamGloss.setAttribute('stroke', 'rgba(255,255,255,0.78)');
-  streamGloss.setAttribute('stroke-linecap', 'round');
+  const streamCoreGloss = document.createElementNS(SVG_NS, 'path');
+  streamCoreGloss.setAttribute('fill', 'none');
+  streamCoreGloss.setAttribute('stroke', 'rgba(255,255,255,0.72)');
+  streamCoreGloss.setAttribute('stroke-linecap', 'round');
 
-  const lipPool = document.createElementNS(SVG_NS, 'ellipse');
-  lipPool.setAttribute('fill', cInfo.color);
+  const streamShimmer = document.createElementNS(SVG_NS, 'path');
+  streamShimmer.setAttribute('fill', 'none');
+  streamShimmer.setAttribute('stroke', 'rgba(255,255,255,0.55)');
+  streamShimmer.setAttribute('stroke-linecap', 'round');
+  streamShimmer.setAttribute('stroke-dasharray', '10 14');
 
-  const splashCrown = document.createElementNS(SVG_NS, 'path');
-  splashCrown.setAttribute('fill', cInfo.surface);
-  splashCrown.setAttribute('opacity', '0.92');
+  const lipMeniscus = document.createElementNS(SVG_NS, 'ellipse');
+  lipMeniscus.setAttribute('fill', cInfo.color);
 
+  // Soft liquid impact ripples (realistic glossy pool ripples, NOT harsh cartoon spikes)
   const rippleOuter = document.createElementNS(SVG_NS, 'ellipse');
   rippleOuter.setAttribute('fill', 'none');
   rippleOuter.setAttribute('stroke', 'rgba(255,255,255,0.78)');
-  rippleOuter.setAttribute('stroke-width', '1.8');
+  rippleOuter.setAttribute('stroke-width', '1.6');
 
   const rippleInner = document.createElementNS(SVG_NS, 'ellipse');
-  rippleInner.setAttribute('fill', cInfo.highlight);
-  rippleInner.setAttribute('opacity', '0.58');
+  rippleInner.setAttribute('fill', cInfo.surface);
+  rippleInner.setAttribute('opacity', '0');
 
-  const droplets = Array.from({ length: 6 }, (_, i) => {
+  const droplets = Array.from({ length: 4 }, (_, i) => {
     const el = document.createElementNS(SVG_NS, 'circle');
-    el.setAttribute('fill', i % 2 === 0 ? cInfo.surface : '#ffffff');
-    el.setAttribute('r', String(i % 2 === 0 ? 2.5 : 1.8));
+    el.setAttribute('fill', i % 2 === 0 ? cInfo.highlight : 'rgba(255,255,255,0.9)');
+    el.setAttribute('r', String(i % 2 === 0 ? 2.0 : 1.4));
+    el.setAttribute('opacity', '0');
     return {
       el,
-      dirX: (i - 2.5) * 6.2,
-      peakY: 11 + (i % 3) * 6.5,
-      phase: (i * 0.19) % 1,
+      dirX: (i - 1.5) * 6.5,
+      peakY: 8 + (i % 2) * 5.5,
+      phase: (i * 0.27) % 1,
     };
   });
 
-  fxGroup.append(streamRibbon, streamGloss, lipPool, rippleInner, rippleOuter, splashCrown);
+  fxGroup.append(streamRibbon, streamCoreGloss, streamShimmer, lipMeniscus, rippleInner, rippleOuter);
   droplets.forEach((d) => fxGroup.appendChild(d.el));
   svgEl.appendChild(fxGroup);
 
-  const livePlayRect = svgEl.getBoundingClientRect();
-  const liveDstRect = dstWrap.getBoundingClientRect();
-  const endX = dstRimCx - livePlayRect.left;
-  const dstMouthPxY = dstRimCy - livePlayRect.top;
-  const dstBasePxY = liveDstRect.top - livePlayRect.top + liveDstRect.height * (liquidBottomY / dstVbH);
-  const dstTopPxY = liveDstRect.top - livePlayRect.top + liveDstRect.height * (liquidTopY / dstVbH);
+  const pivotPxX = mouthTargetX - playRect.left;
+  const pivotPxY = mouthTargetY - playRect.top;
+  const endX = dstRimCx - playRect.left;
+  const dstBasePxY = dstRect.top - playRect.top + dstRect.height * (liquidBottomY / dstVbH);
+  const dstTopPxY = dstRect.top - playRect.top + dstRect.height * (liquidTopY / dstVbH);
   const dstHeightSpanPx = dstBasePxY - dstTopPxY;
 
   const srcTotalSpan = srcLiqBot - srcLiqTop;
   const srcSegH = srcTotalSpan / capacity;
   const exactDrainPx = amount * srcSegH;
 
-  await runAnimationLoop(pourMs, (p) => {
-    const eased = 1 - Math.pow(1 - p, 2);
+  // Helper: evaluate true gravity-curved parabolic streamline at parameter s in [0, 1]
+  // Horizontal exit momentum shoots smoothly outward from tilted rim, bending smoothly downward into target center!
+  const evalArc = (s, lx, ly, ex, ey) => {
+    const x = lx + (ex - lx) * (1 - Math.pow(1 - s, 1.9));
+    const y = ly + (ey - ly) * Math.pow(s, 1.68);
+    return [x, y];
+  };
 
-    // Gently deepen tilt as liquid empties (74° -> 86°)
-    const curTilt = baseTiltDeg + (deepTiltDeg - baseTiltDeg) * eased;
+  await runAnimationLoop(pourMs, (p) => {
+    // 1. Natural tilt progression: deepens smoothly during flow, then starts straightening as tail detaches
+    const tiltProgress = p < 0.8 ? easeOutCubic(p / 0.8) : 1 - easeInQuad((p - 0.8) / 0.2) * 0.32;
+    const curTilt = approachTiltDeg + (deepTiltDeg - approachTiltDeg) * tiltProgress;
     srcWrap.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) rotate(${curTilt.toFixed(2)}deg)`;
+
+    // Source drains smoothly between p=0.05 and p=0.82
+    const drainP = easeInOutCubic(clamp01((p - 0.04) / 0.78));
     if (srcWaterWorld) {
-      const counter = (pourRight ? -52 : 52) + (pourRight ? -10 : 10) * eased;
-      srcWaterWorld.style.transform = `rotate(${counter.toFixed(2)}deg) scale(${(1.2 - 0.05 * eased).toFixed(3)})`;
+      const counter = -curTilt * 0.78;
+      srcWaterWorld.style.transform = `rotate(${counter.toFixed(2)}deg) scale(${(1.18 - 0.05 * drainP).toFixed(3)})`;
     }
 
-    // Drain source top liquid layer smoothly
     if (topLayer) {
       const yTop = parseFloat(topLayer.dataset.yTop || '0');
       const yBot = parseFloat(topLayer.dataset.yBot || '0');
       const maxH = Math.max(1, yBot - yTop);
-      const shiftY = Math.min(maxH, exactDrainPx) * eased;
+      const shiftY = Math.min(maxH, exactDrainPx) * drainP;
       topLayer.setAttribute('transform', `translate(0, ${shiftY.toFixed(2)})`);
       if (exactDrainPx >= maxH - 1.5) {
-        topLayer.style.opacity = String(Math.max(0, 1 - eased * 0.92));
+        topLayer.style.opacity = String(Math.max(0, 1 - drainP * 0.95));
       }
     }
 
-    // Fade internal neck stream gently at very end of pour
     if (srcNeckFlow) {
-      const neckOut = p < 0.8 ? 0.96 : Math.max(0, ((1 - p) / 0.2) * 0.96);
+      const neckOut = p < 0.78 ? 0.95 : Math.max(0, ((0.88 - p) / 0.1) * 0.95);
       srcNeckFlow.setAttribute('opacity', String(neckOut));
     }
 
-    // Read LIVE screen coordinates of source bottle's tilted mouth rim on EVERY frame!
-    const liveRim = srcRimEl ? srcRimEl.getBoundingClientRect() : null;
-    const lipX = liveRim
-      ? liveRim.left + liveRim.width * (pourRight ? 0.64 : 0.36) - livePlayRect.left
-      : mouthTargetX - livePlayRect.left;
-    const lipY = liveRim
-      ? liveRim.top + liveRim.height * 0.56 - livePlayRect.top
-      : mouthTargetY - livePlayRect.top;
+    // Exact rotated pouring spout coordinate (pure trig, zero reflow)
+    const rad = (curTilt * Math.PI) / 180;
+    const lipX = pivotPxX + dirSign * srcRimHalfW * 0.54 * Math.cos(rad);
+    const lipY = pivotPxY + dirSign * srcRimHalfW * 0.54 * Math.sin(rad) + 1.5;
 
-    // Target rising wave surface inside target bottle
-    const curFillFrac = (targetBeforeLen + amount * eased) / capacity;
+    // 2. Head descent (p: 0 -> 0.16) & Tail detach fall (p: 0.80 -> 1.0)
+    const sHead = easeOutCubic(clamp01(p / 0.16));
+    const sTail = p > 0.80 ? easeInQuad(clamp01((p - 0.80) / 0.20)) : 0;
+
+    // Receiving liquid rises ONLY after the curved stream head touches the surface (p: 0.14 -> 0.96)!
+    const fillP = easeOutCubic(clamp01((p - 0.14) / 0.82));
+    const curFillFrac = (targetBeforeLen + amount * fillP) / capacity;
     const curSurfacePxY = dstBasePxY - dstHeightSpanPx * curFillFrac;
 
+    // Update rising water surface inside destination bottle with organic gentle liquid waves
     if (risingRect && risingWave && risingWaveHighlight) {
-      const curH = dstGrowHeight * eased;
+      const curH = dstGrowHeight * fillP;
       const curTop = dstYBot - curH;
       risingRect.setAttribute('y', String(curTop));
       risingRect.setAttribute('height', String(curH + 1.5));
 
-      const waveAmp = Math.sin(p * Math.PI * 8) * 4.8 * (1 - p * 0.3);
-      const wD = `M ${dstCx - 120} ${curTop} Q ${dstCx - 36} ${curTop - waveAmp} ${dstCx} ${curTop + waveAmp * 0.35} T ${dstCx + 120} ${curTop}`;
+      const waveFade = fillP > 0 ? Math.sin(clamp01(fillP) * Math.PI) * 0.55 + 0.45 : 0;
+      const waveAmp = Math.sin(p * Math.PI * 10) * 3.8 * waveFade;
+      const wD = `M ${dstCx - 120} ${curTop} Q ${dstCx - 38} ${curTop - waveAmp} ${dstCx} ${curTop + waveAmp * 0.35} T ${dstCx + 120} ${curTop}`;
       risingWave.setAttribute('d', `${wD} L ${dstCx + 120} ${curTop + 12} L ${dstCx - 120} ${curTop + 12} Z`);
       risingWaveHighlight.setAttribute('d', wD);
+
+      risingBubbles.forEach((b) => {
+        const bt = (p * 1.8 + b.phase) % 1;
+        const by = dstYBot - curH * (0.14 + bt * 0.78);
+        b.el.setAttribute('cx', String(dstCx + b.ox + Math.sin(bt * Math.PI * 3) * 2.2));
+        b.el.setAttribute('cy', String(by));
+        b.el.setAttribute('opacity', curH > 8 ? String(Math.sin(bt * Math.PI) * 0.72) : '0');
+      });
     }
 
-    // Stream thickness ramps in gently at start and pinches cleanly at end
-    const introW = Math.min(1, p * 6.5);
-    const outroW = p < 0.78 ? 1 : Math.max(0.04, (1 - p) / 0.22);
-    const flowW = introW * outroW;
+    // 3. Build true curved multi-segment fluid ribbon between sTail and sHead!
+    const STEPS = 14;
+    if (sHead - sTail > 0.015) {
+      const leftPts = [];
+      const rightPts = [];
+      const centerPts = [];
+      const flowMod = p < 0.78 ? 1 : Math.max(0.35, 1 - (p - 0.78) * 2.5);
 
-    // Seamless lip bead right inside the tilted glass rim
-    lipPool.setAttribute('cx', String(lipX));
-    lipPool.setAttribute('cy', String(lipY));
-    lipPool.setAttribute('rx', String(5.2 * flowW));
-    lipPool.setAttribute('ry', String(3.2 * flowW));
-    lipPool.setAttribute('opacity', String(0.95 * flowW));
+      for (let k = 0; k <= STEPS; k++) {
+        const u = k / STEPS;
+        const s = sTail + (sHead - sTail) * u;
+        const [x, y] = evalArc(s, lipX, lipY, endX, curSurfacePxY + 2);
+        const sNext = Math.min(1, s + 0.02);
+        const [x2, y2] = evalArc(sNext, lipX, lipY, endX, curSurfacePxY + 2);
+        const tx = x2 - x;
+        const ty = y2 - y;
+        const len = Math.hypot(tx, ty) || 1;
+        // Normal perpendicular to streamline tangent
+        const nx = -ty / len;
+        const ny = tx / len;
 
-    // Parabolic gravity liquid arc curving smoothly from INSIDE bottle lip straight down through target neck onto target liquid!
-    const wobble = Math.sin(p * Math.PI * 10) * 1.1;
-    const ctrlX = endX + (pourRight ? -1.5 : 1.5) + wobble;
-    const ctrlY = Math.max(lipY + 4, dstMouthPxY + 4);
-    const halfTop = 4.6 * flowW;
-    const halfMid = 3.1 * flowW;
-    const halfBot = 2.7 * flowW;
+        // Organic fluid thickness: fuller at spout, smoothly narrows under gravity, rounded tip at head/tail!
+        let hw = (4.8 - s * 1.9 + Math.sin(s * 14 - p * 26) * 0.35) * flowMod;
+        if (sHead < 0.99 && k === STEPS) hw *= 0.45; // rounded falling leading drop tip
+        if (sTail > 0.01 && k === 0) hw *= 0.38; // tapered falling tail tip
 
-    const ribbonPath = `
-      M ${lipX - halfTop} ${lipY - 1}
-      Q ${ctrlX - halfMid} ${ctrlY} ${endX - halfBot} ${curSurfacePxY + 1}
-      L ${endX + halfBot} ${curSurfacePxY + 1}
-      Q ${ctrlX + halfMid} ${ctrlY} ${lipX + halfTop} ${lipY - 1}
-      Z
-    `;
-    streamRibbon.setAttribute('d', ribbonPath);
+        leftPts.push(`${(x + nx * hw).toFixed(1)},${(y + ny * hw).toFixed(1)}`);
+        rightPts.push(`${(x - nx * hw).toFixed(1)},${(y - ny * hw).toFixed(1)}`);
+        centerPts.push(`${(x + nx * (hw * 0.25)).toFixed(1)},${(y + ny * (hw * 0.25)).toFixed(1)}`);
+      }
 
-    const glossPath = `M ${lipX + (pourRight ? 1.1 : -1.1)} ${lipY + 1} Q ${ctrlX + 0.9} ${ctrlY} ${endX + 0.8} ${curSurfacePxY - 1}`;
-    streamGloss.setAttribute('d', glossPath);
-    streamGloss.setAttribute('stroke-width', String(Math.max(0.5, 2.0 * flowW)));
+      const dRibbon = `M ${leftPts.join(' L ')} L ${rightPts.reverse().join(' L ')} Z`;
+      streamRibbon.setAttribute('d', dRibbon);
+      streamRibbon.setAttribute('opacity', '0.96');
 
-    // Dynamic impact splash crown at rising water surface inside destination bottle
-    const sCycle = Math.abs(Math.sin(p * Math.PI * 7.5));
-    const crownH = (6.5 + sCycle * 7.5) * flowW;
-    const crownW = (8.5 + sCycle * 4.5) * flowW;
-    splashCrown.setAttribute(
-      'd',
-      `M ${endX - crownW} ${curSurfacePxY + 1}
-       Q ${endX - crownW * 0.65} ${curSurfacePxY - crownH} ${endX - crownW * 0.28} ${curSurfacePxY - crownH * 0.35}
-       Q ${endX} ${curSurfacePxY - crownH * 1.15} ${endX + crownW * 0.28} ${curSurfacePxY - crownH * 0.35}
-       Q ${endX + crownW * 0.65} ${curSurfacePxY - crownH} ${endX + crownW} ${curSurfacePxY + 1}
-       Z`
-    );
+      const dGloss = `M ${centerPts.join(' L ')}`;
+      streamCoreGloss.setAttribute('d', dGloss);
+      streamCoreGloss.setAttribute('stroke-width', (1.7 * flowMod).toFixed(2));
+      streamCoreGloss.setAttribute('opacity', '0.7');
 
-    const ripPulse = (p * 3.4) % 1;
-    rippleOuter.setAttribute('cx', String(endX));
-    rippleOuter.setAttribute('cy', String(curSurfacePxY + 1));
-    rippleOuter.setAttribute('rx', String((4.5 + ripPulse * 13) * flowW));
-    rippleOuter.setAttribute('ry', String((1.8 + ripPulse * 3.0) * flowW));
-    rippleOuter.setAttribute('opacity', String((1 - ripPulse) * 0.85 * flowW));
+      streamShimmer.setAttribute('d', dGloss);
+      streamShimmer.setAttribute('stroke-width', (1.25 * flowMod).toFixed(2));
+      streamShimmer.setAttribute('stroke-dashoffset', String((-p * 110).toFixed(1)));
+      streamShimmer.setAttribute('opacity', '0.55');
+    } else {
+      streamRibbon.setAttribute('opacity', '0');
+      streamCoreGloss.setAttribute('opacity', '0');
+      streamShimmer.setAttribute('opacity', '0');
+    }
 
-    rippleInner.setAttribute('cx', String(endX));
-    rippleInner.setAttribute('cy', String(curSurfacePxY + 1));
-    rippleInner.setAttribute('rx', String((4.5 + sCycle * 3.5) * flowW));
-    rippleInner.setAttribute('ry', String(2.2 * flowW));
+    // Soft glossy liquid bead clinging to bottle spout while pouring
+    const lipVis = sTail > 0.02 ? 0 : Math.min(1, p * 8) * (p < 0.76 ? 1 : Math.max(0, (0.82 - p) / 0.06));
+    lipMeniscus.setAttribute('cx', lipX.toFixed(1));
+    lipMeniscus.setAttribute('cy', lipY.toFixed(1));
+    lipMeniscus.setAttribute('rx', (4.8 * lipVis).toFixed(1));
+    lipMeniscus.setAttribute('ry', (3.0 * lipVis).toFixed(1));
+    lipMeniscus.setAttribute('opacity', (0.94 * lipVis).toFixed(2));
 
-    droplets.forEach((d) => {
-      const t = (p * 2.5 + d.phase) % 1;
-      const px = endX + d.dirX * t;
-      const py = curSurfacePxY - Math.sin(t * Math.PI) * d.peakY;
-      d.el.setAttribute('cx', String(px));
-      d.el.setAttribute('cy', String(py));
-      d.el.setAttribute('opacity', String(Math.sin(t * Math.PI) * flowW));
-    });
+    // Gentle liquid pool ripples ONLY while stream is impacting the receiving surface!
+    const impactActive = sHead >= 0.94 && sTail < 0.92;
+    const impactStrength = impactActive ? (sTail > 0.4 ? (0.92 - sTail) / 0.52 : 1) : 0;
+
+    if (impactStrength > 0.02) {
+      const ripPulse = (p * 3.8) % 1;
+      rippleOuter.setAttribute('cx', endX.toFixed(1));
+      rippleOuter.setAttribute('cy', (curSurfacePxY + 1).toFixed(1));
+      rippleOuter.setAttribute('rx', ((3.5 + ripPulse * 11.5) * impactStrength).toFixed(1));
+      rippleOuter.setAttribute('ry', ((1.4 + ripPulse * 2.6) * impactStrength).toFixed(1));
+      rippleOuter.setAttribute('opacity', ((1 - ripPulse) * 0.76 * impactStrength).toFixed(2));
+
+      rippleInner.setAttribute('cx', endX.toFixed(1));
+      rippleInner.setAttribute('cy', (curSurfacePxY + 1).toFixed(1));
+      rippleInner.setAttribute('rx', ((4.2 + Math.sin(p * Math.PI * 12) * 1.8) * impactStrength).toFixed(1));
+      rippleInner.setAttribute('ry', (1.9 * impactStrength).toFixed(1));
+      rippleInner.setAttribute('opacity', (0.52 * impactStrength).toFixed(2));
+
+      droplets.forEach((d) => {
+        const t = (p * 2.4 + d.phase) % 1;
+        const px = endX + d.dirX * t;
+        const py = curSurfacePxY - Math.sin(t * Math.PI) * d.peakY;
+        d.el.setAttribute('cx', px.toFixed(1));
+        d.el.setAttribute('cy', py.toFixed(1));
+        d.el.setAttribute('opacity', (Math.sin(t * Math.PI) * 0.75 * impactStrength).toFixed(2));
+      });
+    } else {
+      rippleOuter.setAttribute('opacity', '0');
+      rippleInner.setAttribute('opacity', '0');
+      droplets.forEach((d) => d.el.setAttribute('opacity', '0'));
+    }
   });
 
   fxGroup.remove();
   if (srcNeckFlow) srcNeckFlow.remove();
 
-  // Phase 3: Smoothly glide & upright source bottle back into its resting slot
+  // Phase 3: Smooth upright return glide + damped glossy liquid surface settle inside target
+  const returnStartTilt = approachTiltDeg + (deepTiltDeg - approachTiltDeg) * 0.68;
   await runAnimationLoop(returnMs, (p) => {
-    const ease = easeOutCubic(p);
+    const ease = easeOutQuart(p);
     const rem = 1 - ease;
     const arcLift = Math.sin(p * Math.PI) * -10;
-    srcWrap.style.transform = `translate3d(${(dx * rem).toFixed(2)}px, ${(dy * rem + arcLift).toFixed(2)}px, 0) rotate(${(deepTiltDeg * rem).toFixed(2)}deg)`;
+    const curDeg = returnStartTilt * rem;
+    srcWrap.style.transform = `translate3d(${(dx * rem).toFixed(2)}px, ${(dy * rem + arcLift).toFixed(2)}px, 0) rotate(${curDeg.toFixed(2)}deg)`;
     if (srcWaterWorld) {
-      const counter = (pourRight ? -62 : 62) * rem;
-      srcWaterWorld.style.transform = `rotate(${counter.toFixed(2)}deg) scale(${(1 + 0.15 * rem).toFixed(3)})`;
+      srcWaterWorld.style.transform = `rotate(${(-curDeg * 0.78).toFixed(2)}deg) scale(${(1 + 0.13 * rem).toFixed(3)})`;
+    }
+    if (risingWave && risingWaveHighlight) {
+      const dampedWave = Math.sin(p * Math.PI * 3.5) * 2.8 * (1 - p);
+      const wD = `M ${dstCx - 120} ${dstFinalTop} Q ${dstCx - 38} ${dstFinalTop - dampedWave} ${dstCx} ${dstFinalTop + dampedWave * 0.35} T ${dstCx + 120} ${dstFinalTop}`;
+      risingWave.setAttribute('d', `${wD} L ${dstCx + 120} ${dstFinalTop + 12} L ${dstCx - 120} ${dstFinalTop + 12} Z`);
+      risingWaveHighlight.setAttribute('d', wD);
     }
   });
 

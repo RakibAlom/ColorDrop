@@ -16,7 +16,7 @@ try {
         'ok' => true,
         'maintenance_mode'          => ($cfg['maintenance_mode'] ?? '0') === '1',
         'maintenance_message'       => $cfg['maintenance_message'] ?? 'Scheduled maintenance in progress.',
-        'force_interstitial_levels' => max(1, (int)($cfg['force_interstitial_levels'] ?? 3)),
+        'force_interstitial_levels' => max(1, (int)($cfg['force_interstitial_levels'] ?? 7)),
         'web_ads_enabled'           => ($cfg['web_ads_enabled'] ?? '1') === '1',
         'web_adsense_client'        => $cfg['web_adsense_client'] ?? '',
         'web_adsense_banner_slot'   => $cfg['web_adsense_banner_slot'] ?? '',
@@ -28,7 +28,7 @@ try {
         'gpay_gateway_merchant_id'  => $cfg['gpay_gateway_merchant_id'] ?? '',
         'google_login_enabled'      => ($cfg['google_login_enabled'] ?? '1') === '1',
         'google_client_id'          => $savedGoogleId,
-        'apk_version'               => $cfg['apk_version'] ?? '3.1.0',
+        'apk_version'               => $cfg['apk_version'] ?? '4.0.0',
     ]);
 } catch (Throwable $e) {
     json_response(['ok' => false, 'error' => 'Config unavailable'], 500);

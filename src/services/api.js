@@ -22,18 +22,30 @@ export function getDeviceTelemetry() {
 
   if (Capacitor.isNativePlatform()) {
     const capPlat = Capacitor.getPlatform();
-    platform = capPlat === 'android' ? 'android-apk' : capPlat === 'ios' ? 'ios-app' : capPlat;
-    osLabel = capPlat === 'android' ? 'Android APK' : 'iOS App';
+    const isAmazonFire = /\b(KF[A-Z0-9]{4,}|Silk|Amazon)\b/i.test(ua);
+    if (capPlat === 'android') {
+      platform = isAmazonFire ? 'amazon-fire' : 'android-apk';
+      osLabel = isAmazonFire ? 'Amazon Fire OS' : 'Android APK';
+    } else if (capPlat === 'ios') {
+      platform = 'ios-app';
+      osLabel = 'iOS App';
+    } else {
+      platform = capPlat;
+      osLabel = capPlat;
+    }
   } else if (/win/i.test(uaPlat) || /Windows NT/i.test(ua)) {
     platform = 'windows-web';
     osLabel = 'Windows 10/11';
+  } else if (/\b(KF[A-Z0-9]{4,}|Silk)\b/i.test(ua)) {
+    platform = 'amazon-fire';
+    osLabel = 'Amazon Fire OS';
   } else if (/Android/i.test(ua)) {
     platform = 'android-web';
     const m = ua.match(/Android\s+([0-9.]+)/i);
     osLabel = m ? `Android ${m[1]}` : 'Android';
-  } else if (/iPhone|iPad|iPod/i.test(ua)) {
+  } else if (/iPhone|iPad|iPod/i.test(ua) || (uaPlat.includes('mac') && navigator.maxTouchPoints > 1)) {
     platform = 'ios-web';
-    osLabel = /iPad/i.test(ua) ? 'iPadOS' : 'iPhone iOS';
+    osLabel = /iPad/i.test(ua) || uaPlat.includes('mac') ? 'iPadOS' : 'iPhone iOS';
   } else if (/mac/i.test(uaPlat) || /Mac OS X/i.test(ua)) {
     platform = 'mac-web';
     osLabel = 'macOS';
@@ -43,7 +55,9 @@ export function getDeviceTelemetry() {
   }
 
   let browserLabel = 'WebView';
-  if (platform === 'android-apk') browserLabel = 'ColorDrop App';
+  if (platform === 'android-apk' || platform === 'ios-app' || platform === 'amazon-fire') {
+    browserLabel = 'ColorDrop App';
+  }
   else if (/Edg\/([0-9]+)/i.test(ua)) browserLabel = `Edge ${RegExp.$1}`;
   else if (/OPR\/([0-9]+)/i.test(ua)) browserLabel = `Opera ${RegExp.$1}`;
   else if (/Chrome\/([0-9]+)/i.test(ua)) browserLabel = `Chrome ${RegExp.$1}`;

@@ -266,11 +266,17 @@ export function createBottleSvgElement({
     svg.appendChild(ears);
   }
 
-  // Luminous crystal glass interior
+  // Luminous crystal glass interior (supports subtle smoky/rose/tinted collector glass finishes)
   const interior = document.createElementNS(ns, 'path');
   interior.setAttribute('d', skin.bodyPath);
   interior.setAttribute('fill', `url(#gl-${uid})`);
   svg.appendChild(interior);
+  if (skin.glassTint) {
+    const tint = document.createElementNS(ns, 'path');
+    tint.setAttribute('d', skin.bodyPath);
+    tint.setAttribute('fill', skin.glassTint);
+    svg.appendChild(tint);
+  }
 
   const liquidClipGroup = document.createElementNS(ns, 'g');
   liquidClipGroup.setAttribute('clip-path', `url(#clip-${uid})`);
@@ -376,17 +382,179 @@ export function createBottleSvgElement({
   } else if (skin.ornament === 'crown') {
     const crown = document.createElementNS(ns, 'g');
     crown.setAttribute('pointer-events', 'none');
-    crown.innerHTML = `<path d="M 33 17 L 38 6 L 50 12 L 62 6 L 67 17 Z" fill="#FFD60A" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/>`;
+    crown.innerHTML = `<path d="M 33 17 L 38 6 L 50 12 L 62 6 L 67 17 Z" fill="${skin.accent || '#FFD60A'}" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/>`;
     svg.appendChild(crown);
+  } else if (skin.ornament === 'gold_filigree') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 22 64 Q 50 74 78 64 M 20 220 Q 50 230 80 220" fill="none" stroke="${skin.accent || '#fbbf24'}" stroke-width="2.2" stroke-opacity="0.86" stroke-linecap="round"/>
+      <circle cx="50" cy="69" r="3.4" fill="${skin.accent || '#fde047'}" stroke="#ffffff" stroke-width="0.9"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'silver_rings') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <rect x="28" y="34" width="44" height="4.5" rx="2.2" fill="rgba(226,232,240,0.65)" stroke="#ffffff" stroke-width="1.1"/>
+      <path d="M 24 138 Q 50 144 76 138" fill="none" stroke="rgba(241,245,249,0.8)" stroke-width="2.2"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'measure_marks') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 62 76 H 74 M 66 102 H 74 M 62 128 H 74 M 66 154 H 74 M 62 180 H 74 M 66 206 H 74" stroke="rgba(224,242,254,0.78)" stroke-width="1.6" stroke-linecap="round"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'diamond_facet') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 50 48 L 76 92 L 50 238 L 24 92 Z" fill="none" stroke="rgba(255,255,255,0.42)" stroke-width="1.4"/>
+      <path d="M 14 90 L 86 90 M 18 206 L 82 206" stroke="rgba(255,255,255,0.34)" stroke-width="1.2"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'sun_burst') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <circle cx="50" cy="86" r="10" fill="none" stroke="${skin.accent || '#fbbf24'}" stroke-width="2" stroke-opacity="0.88"/>
+      <path d="M 50 70 V 74 M 50 98 V 102 M 34 86 H 38 M 62 86 H 66 M 39 75 L 42 78 M 58 94 L 61 97 M 61 75 L 58 78 M 42 94 L 39 97" stroke="${skin.accent || '#fde047'}" stroke-width="1.8" stroke-linecap="round"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'moon_crest') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 54 74 A 12 12 0 1 0 54 98 A 9 9 0 1 1 54 74 Z" fill="${skin.accent || '#fde047'}" opacity="0.88"/>
+      <circle cx="62" cy="80" r="2.2" fill="#ffffff"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'gem_medallion') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <polygon points="50,74 61,88 50,102 39,88" fill="${skin.accent || '#fb7185'}" fill-opacity="0.72" stroke="#ffffff" stroke-width="1.6"/>
+      <path d="M 22 60 Q 50 68 78 60" fill="none" stroke="#fde047" stroke-width="1.8"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'rose_vine') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 24 72 Q 52 92 26 122 Q 56 144 30 176" fill="none" stroke="${skin.accent || '#4ade80'}" stroke-width="1.9" stroke-opacity="0.82" stroke-linecap="round"/>
+      <circle cx="38" cy="88" r="4" fill="#fb7185" stroke="#ffffff" stroke-width="0.9"/>
+      <circle cx="42" cy="144" r="3.5" fill="#f472b6" stroke="#ffffff" stroke-width="0.9"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'ribbon_swirl') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 18 82 Q 50 98 82 78 M 18 148 Q 50 164 82 144 M 22 212 Q 50 224 78 208" fill="none" stroke="${skin.accent || '#f472b6'}" stroke-width="2.1" stroke-opacity="0.72" stroke-linecap="round"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'bamboo_nodes') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 22 96 Q 50 102 78 96 M 22 174 Q 50 180 78 174" fill="none" stroke="${skin.accent || '#4ade80'}" stroke-width="3" stroke-opacity="0.85" stroke-linecap="round"/>
+      <path d="M 74 94 Q 88 82 92 70 Q 80 80 74 94 Z" fill="#4ade80" stroke="#dcfce7" stroke-width="1"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'sakura_bloom') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <g transform="translate(50,86)" fill="${skin.accent || '#f472b6'}" fill-opacity="0.8" stroke="#ffffff" stroke-width="0.8">
+        <circle cx="0" cy="-7" r="4.2"/><circle cx="6.6" cy="-2" r="4.2"/><circle cx="4.1" cy="5.8" r="4.2"/><circle cx="-4.1" cy="5.8" r="4.2"/><circle cx="-6.6" cy="-2" r="4.2"/>
+        <circle cx="0" cy="0" r="2.6" fill="#fef08a"/>
+      </g>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'honey_band') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <polygon points="50,74 62,81 62,95 50,102 38,95 38,81" fill="none" stroke="${skin.accent || '#fbbf24'}" stroke-width="2" stroke-opacity="0.85"/>
+      <path d="M 16 66 L 84 66" stroke="${skin.accent || '#fde047'}" stroke-width="2.2" stroke-opacity="0.72"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'lotus_petal') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 50 74 Q 60 88 50 100 Q 40 88 50 74 Z M 36 82 Q 48 92 50 100 Q 34 98 36 82 Z M 64 82 Q 52 92 50 100 Q 66 98 64 82 Z" fill="${skin.accent || '#e879f9'}" fill-opacity="0.65" stroke="#ffffff" stroke-width="1"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'coral_wave') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 22 86 Q 36 76 50 86 T 78 86 M 22 98 Q 36 88 50 98 T 78 98" fill="none" stroke="${skin.accent || '#22d3ee'}" stroke-width="2" stroke-opacity="0.82" stroke-linecap="round"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'pearl_beads') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <circle cx="34" cy="40" r="3.4" fill="#ffffff" stroke="${skin.accent || '#7dd3fc'}" stroke-width="1"/>
+      <circle cx="42" cy="43" r="3.6" fill="#ffffff" stroke="${skin.accent || '#7dd3fc'}" stroke-width="1"/>
+      <circle cx="50" cy="44.5" r="4" fill="#ffffff" stroke="${skin.accent || '#7dd3fc'}" stroke-width="1"/>
+      <circle cx="58" cy="43" r="3.6" fill="#ffffff" stroke="${skin.accent || '#7dd3fc'}" stroke-width="1"/>
+      <circle cx="66" cy="40" r="3.4" fill="#ffffff" stroke="${skin.accent || '#7dd3fc'}" stroke-width="1"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'rune_seal') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <circle cx="50" cy="92" r="13" fill="none" stroke="${skin.accent || '#c084fc'}" stroke-width="1.6" stroke-dasharray="3 3"/>
+      <polygon points="50,81 59,98 41,98" fill="none" stroke="#ffffff" stroke-width="1.4"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'dragon_scales') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 24 78 Q 37 92 50 78 Q 63 92 76 78 M 20 96 Q 35 110 50 96 Q 65 110 80 96" fill="none" stroke="${skin.accent || '#f87171'}" stroke-width="2" stroke-opacity="0.82"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'star_halo') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 50 72 L 53 82 L 63 85 L 53 88 L 50 98 L 47 88 L 37 85 L 47 82 Z" fill="${skin.accent || '#fde047'}" stroke="#ffffff" stroke-width="1"/>
+      <ellipse cx="50" cy="40" rx="22" ry="5" fill="none" stroke="${skin.accent || '#fde047'}" stroke-width="1.4" stroke-opacity="0.8"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'cyber_grid') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <path d="M 18 68 H 82 M 18 214 H 82 M 26 74 L 36 84 H 64 L 74 74" fill="none" stroke="${skin.accent || '#22d3ee'}" stroke-width="1.9" stroke-opacity="0.86"/>
+      <circle cx="50" cy="84" r="3" fill="${skin.accent || '#22d3ee'}"/>
+    `;
+    svg.appendChild(g);
+  } else if (skin.ornament === 'brass_gears') {
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('pointer-events', 'none');
+    g.innerHTML = `
+      <circle cx="50" cy="88" r="11" fill="none" stroke="${skin.accent || '#f59e0b'}" stroke-width="2.6" stroke-dasharray="4 3"/>
+      <circle cx="50" cy="88" r="4.5" fill="#fef08a" stroke="#92400e" stroke-width="1.2"/>
+      <rect x="29" y="34" width="42" height="5" rx="2" fill="#d97706" stroke="#fde68a" stroke-width="1.1"/>
+    `;
+    svg.appendChild(g);
   }
 
-  // Crisp bright crystal glass wall outline (no colored outer border!)
+  // Crisp bright crystal glass wall outline (minimal subtle selection highlight — zero loud neon!)
   const outline = document.createElementNS(ns, 'path');
   outline.setAttribute('class', 'bottle-outline');
   outline.setAttribute('d', skin.bodyPath);
   outline.setAttribute('fill', 'none');
-  outline.setAttribute('stroke', isSelected ? '#FFE047' : 'rgba(232, 246, 255, 0.94)');
-  outline.setAttribute('stroke-width', isSelected ? '3.4' : '2.4');
+  outline.setAttribute('stroke', isSelected ? 'rgba(255, 244, 185, 0.96)' : 'rgba(232, 246, 255, 0.94)');
+  outline.setAttribute('stroke-width', isSelected ? '2.8' : '2.4');
   outline.setAttribute('stroke-linejoin', 'round');
   svg.appendChild(outline);
 
@@ -642,8 +810,8 @@ export function createCenterpieceSvgElement({
   outline.setAttribute('class', 'bottle-outline');
   outline.setAttribute('d', sh.body);
   outline.setAttribute('fill', 'none');
-  outline.setAttribute('stroke', isSelected ? '#FFE047' : 'rgba(232, 246, 255, 0.94)');
-  outline.setAttribute('stroke-width', isSelected ? '3.6' : '2.6');
+  outline.setAttribute('stroke', isSelected ? 'rgba(255, 244, 185, 0.96)' : 'rgba(232, 246, 255, 0.94)');
+  outline.setAttribute('stroke-width', isSelected ? '2.9' : '2.5');
   outline.setAttribute('stroke-linejoin', 'round');
   svg.appendChild(outline);
 
@@ -749,7 +917,10 @@ function splitIntoBalancedRows(count) {
   if (count === 12) return [4, 4, 4];
   if (count === 13) return [5, 4, 4];
   if (count === 14) return [5, 5, 4];
-  return [5, 5, count - 10];
+  if (count === 15) return [5, 5, 5];
+  if (count === 16) return [6, 5, 5];
+  if (count === 17) return [6, 6, 5];
+  return [6, 6, Math.max(1, count - 12)];
 }
 
 export function buildTubeWrap({
@@ -898,8 +1069,9 @@ export function renderBoard({
 }) {
   const total = tubes.length;
   const playfield = boardEl.parentElement;
-  const availW = Math.max(300, (playfield?.clientWidth || 380) - 20);
-  const availH = Math.max(280, (playfield?.clientHeight || 480) - 24);
+  const availW = Math.max(300, (playfield?.clientWidth || 380) - 22);
+  // Reserve 34px lift/pour vertical headroom so top-row bottles NEVER clip under HUD!
+  const availH = Math.max(280, (playfield?.clientHeight || 480) - 42);
 
   boardEl.className = 'tubes-board';
   if (animateIntro) boardEl.classList.add('level-intro');
@@ -907,10 +1079,11 @@ export function renderBoard({
 
   const hasCenterpiece = Boolean(centerpieceVessel) && centerpieceIndex >= 0 && centerpieceIndex < total;
 
-  if (hasCenterpiece) {
+  // Use Arena Centerpiece Mode cleanly for <= 14 bottles; if extreme 15+ bottles (e.g. 13 colors + 2 extra tubes),
+  // gracefully keep balanced multi-row layout so EVERY bottle stays spacious, crisp, and easy to tap!
+  if (hasCenterpiece && total <= 14) {
     boardEl.classList.add('arena-mode');
 
-    // Partition surrounding bottles symmetrically: Left Wing, Right Wing, Top Row (if many), Bottom Row!
     const others = [];
     for (let i = 0; i < total; i++) {
       if (i !== centerpieceIndex) others.push(i);
@@ -922,56 +1095,66 @@ export function renderBoard({
     const bottomIds = [];
 
     if (others.length <= 4) {
-      // e.g. Level 1 (4 side bottles + Giant Heart Duck in center, or 2 left + 2 right)
+      // e.g. Level 1 (2 left + Giant Heart + 2 right)
       others.forEach((id, k) => (k < Math.ceil(others.length / 2) ? leftIds : rightIds).push(id));
     } else if (others.length <= 8) {
-      // 2 on top-left/right wings + bottom row
+      // 2 left + Hero + 2 right, plus balanced bottom row (1..4 bottles)
       leftIds.push(others[0], others[1]);
       rightIds.push(others[2], others[3]);
       for (let k = 4; k < others.length; k++) bottomIds.push(others[k]);
     } else {
-      // Large special level (9–14 bottles): Top row + Left/Right columns flanking Centerpiece + Bottom row!
-      const topCount = Math.min(4, others.length - 6);
+      // Large levels (10–14 total bottles): Split remaining EVENLY between Top Row & Bottom Row
+      // so neither row ever gets cramped (max 5 per row even at 14 bottles!)
+      const sideRem = others.length - 4;
+      const topCount = Math.ceil(sideRem / 2);
       for (let k = 0; k < topCount; k++) topIds.push(others[k]);
-      const rem = others.slice(topCount);
-      leftIds.push(rem[0], rem[1]);
-      rightIds.push(rem[2], rem[3]);
-      for (let k = 4; k < rem.length; k++) bottomIds.push(rem[k]);
+      const rest = others.slice(topCount);
+      leftIds.push(rest[0], rest[1]);
+      rightIds.push(rest[2], rest[3]);
+      for (let k = 4; k < rest.length; k++) bottomIds.push(rest[k]);
     }
 
-    // Dynamic responsive math so EVERYTHING fits comfortably inside availW × availH with safe breathing room on ALL 4 sides!
     const hasTop = topIds.length > 0;
     const hasBottom = bottomIds.length > 0;
+    const isTablet = availW >= 540;
     const wingSideCount = Math.max(leftIds.length, rightIds.length, 1);
     const totalWingBottles = leftIds.length + rightIds.length;
-    const maxRowCols = Math.max(topIds.length, bottomIds.length, totalWingBottles + 2.5);
-    const verticalBands = (hasTop ? 1 : 0) + (hasBottom ? 1 : 0) + 1.45;
-    const maxHFromHeight = Math.floor((availH - 26) / verticalBands);
+    const maxRowCols = Math.max(topIds.length, bottomIds.length, 4);
+    const rowGap = hasTop && hasBottom ? (isTablet ? 14 : 10) : (isTablet ? 22 : 16);
+    const colGap = maxRowCols >= 5 ? (isTablet ? 14 : 9) : (isTablet ? 18 : 12);
 
-    // Reserve exact horizontal space for left wing + right wing + centerpiece + safe side padding (mobile + tablet!)
-    const isTablet = availW >= 540;
-    const middleGaps = (isTablet ? 28 : 16) + Math.max(0, leftIds.length - 1) * (isTablet ? 10 : 6) + Math.max(0, rightIds.length - 1) * (isTablet ? 10 : 6) + (isTablet ? 28 : 16);
+    // Exact vertical band allocation (Top Row + Middle Arena + Bottom Row) with zero overlap
+    const verticalBands = (hasTop ? 1 : 0) + (hasBottom ? 1 : 0) + 1.28;
+    const totalRowGaps = ((hasTop ? 1 : 0) + (hasBottom ? 1 : 0)) * rowGap;
+    const maxTubeHFromVert = Math.floor((availH - totalRowGaps) / verticalBands);
+
+    // Exact horizontal allocation across wings + centerpiece AND across top/bottom rows
+    const wingGap = isTablet ? 10 : 7;
+    const stageGap = isTablet ? 16 : 10;
+    const middleGaps = stageGap * 2 + Math.max(0, leftIds.length - 1) * wingGap + Math.max(0, rightIds.length - 1) * wingGap + 12;
     const usableMiddleW = Math.max(260, availW - middleGaps);
-    const heroRatio = wingSideCount >= 2 ? 2.45 : 2.7;
+    const heroRatio = wingSideCount >= 2 ? 2.35 : 2.6;
     const maxTubeFromMiddle = Math.floor(usableMiddleW / (totalWingBottles + heroRatio));
-    const maxWFromRows = Math.floor((availW - (maxRowCols - 1) * (isTablet ? 14 : 8)) / Math.max(maxRowCols, 5));
+    const maxWFromRows = Math.floor((availW - (maxRowCols - 1) * colGap) / maxRowCols);
 
-    const aspect = 2.40;
+    const aspect = 2.38;
     const maxTubeCap = isTablet ? 78 : 60;
-    const maxTubeHCap = isTablet ? 186 : 148;
-    const tubeW = Math.max(38, Math.min(maxTubeCap, maxTubeFromMiddle, maxWFromRows, Math.floor(maxHFromHeight / aspect)));
-    const tubeH = Math.max(94, Math.min(maxTubeHCap, Math.round(tubeW * aspect)));
+    const maxTubeHCap = isTablet ? 184 : 146;
+    const tubeW = Math.max(36, Math.min(maxTubeCap, maxTubeFromMiddle, maxWFromRows, Math.floor(maxTubeHFromVert / aspect)));
+    const tubeH = Math.max(88, Math.min(maxTubeHCap, Math.round(tubeW * aspect), maxTubeHFromVert));
 
-    const maxHeroCap = isTablet ? 198 : 148;
-    const maxHeroHCap = isTablet ? 242 : 186;
-    const heroW = Math.max(106, Math.min(maxHeroCap, Math.floor(usableMiddleW - totalWingBottles * tubeW)));
-    const heroH = Math.max(130, Math.min(maxHeroHCap, Math.round(heroW * 1.24), Math.floor(availH * (hasTop && hasBottom ? 0.38 : 0.48))));
+    const maxHeroCap = isTablet ? 196 : 146;
+    const maxHeroHCap = isTablet ? 236 : 178;
+    const availHeroH = Math.max(114, availH - totalRowGaps - (hasTop ? tubeH : 0) - (hasBottom ? tubeH : 0));
+    const heroWFromH = Math.floor(availHeroH / 1.24);
+    const heroW = Math.max(96, Math.min(maxHeroCap, heroWFromH, Math.floor(usableMiddleW - totalWingBottles * tubeW)));
+    const heroH = Math.max(118, Math.min(maxHeroHCap, Math.round(heroW * 1.24), availHeroH));
 
     boardEl.style.setProperty('--tube-w', `${tubeW}px`);
     boardEl.style.setProperty('--tube-h', `${tubeH}px`);
     boardEl.style.setProperty('--hero-w', `${heroW}px`);
     boardEl.style.setProperty('--hero-h', `${heroH}px`);
-    boardEl.style.setProperty('--row-gap', `${hasTop && hasBottom ? (isTablet ? 14 : 8) : (isTablet ? 22 : 14)}px`);
+    boardEl.style.setProperty('--row-gap', `${rowGap}px`);
 
     const makeWrap = (idx, isCp = false) =>
       buildTubeWrap({
@@ -995,6 +1178,7 @@ export function renderBoard({
     if (hasTop) {
       const topRow = document.createElement('div');
       topRow.className = 'bottles-row';
+      topRow.style.gap = `${colGap}px`;
       topIds.forEach((id) => topRow.appendChild(makeWrap(id, false)));
       boardEl.appendChild(topRow);
     }
@@ -1002,9 +1186,11 @@ export function renderBoard({
     // Middle Arena Stage: Left Wing + Giant Centerpiece Vessel + Right Wing
     const middleArena = document.createElement('div');
     middleArena.className = 'arena-middle-stage';
+    middleArena.style.gap = `${stageGap}px`;
 
     const leftCol = document.createElement('div');
     leftCol.className = leftIds.length >= 2 ? 'arena-wing-pair' : 'arena-wing-single';
+    leftCol.style.gap = `${wingGap}px`;
     leftIds.forEach((id) => leftCol.appendChild(makeWrap(id, false)));
 
     const centerSlot = document.createElement('div');
@@ -1013,6 +1199,7 @@ export function renderBoard({
 
     const rightCol = document.createElement('div');
     rightCol.className = rightIds.length >= 2 ? 'arena-wing-pair' : 'arena-wing-single';
+    rightCol.style.gap = `${wingGap}px`;
     rightIds.forEach((id) => rightCol.appendChild(makeWrap(id, false)));
 
     middleArena.append(leftCol, centerSlot, rightCol);
@@ -1021,27 +1208,28 @@ export function renderBoard({
     if (hasBottom) {
       const botRow = document.createElement('div');
       botRow.className = 'bottles-row';
+      botRow.style.gap = `${colGap}px`;
       bottomIds.forEach((id) => botRow.appendChild(makeWrap(id, false)));
       boardEl.appendChild(botRow);
     }
     return;
   }
 
-  // Standard Multi-Row Auto-Scaling Layout (Plumper balanced bottles + Tablet & Mobile optimized!)
+  // Standard Multi-Row Auto-Scaling Layout (Guaranteed balanced fit even up to 17+ bottles!)
   const isTablet = availW >= 540;
   const rowSizes = splitIntoBalancedRows(total);
   const numRows = rowSizes.length;
   const maxCols = Math.max(...rowSizes);
-  const rowGap = numRows >= 3 ? (isTablet ? 16 : 10) : (isTablet ? 26 : 18);
-  const colGap = maxCols >= 5 ? (isTablet ? 14 : 8) : (isTablet ? 18 : 11);
+  const rowGap = numRows >= 3 ? (isTablet ? 18 : 12) : (isTablet ? 26 : 18);
+  const colGap = maxCols >= 6 ? (isTablet ? 12 : 7) : maxCols >= 5 ? (isTablet ? 15 : 9) : (isTablet ? 18 : 12);
 
-  const aspect = 2.40;
+  const aspect = 2.38;
   const maxTubeCap = isTablet ? 82 : 68;
-  const maxTubeHCap = isTablet ? 196 : 168;
-  const maxHByHeight = Math.floor((availH - (numRows - 1) * rowGap - 18) / numRows);
+  const maxTubeHCap = isTablet ? 194 : 164;
+  const maxHByHeight = Math.floor((availH - (numRows - 1) * rowGap) / numRows);
   const maxWByWidth = Math.floor((availW - (maxCols - 1) * colGap) / maxCols);
-  const tubeW = Math.max(44, Math.min(maxTubeCap, maxWByWidth, Math.floor(maxHByHeight / aspect)));
-  const tubeH = Math.max(106, Math.min(maxTubeHCap, Math.round(tubeW * aspect), maxHByHeight));
+  const tubeW = Math.max(38, Math.min(maxTubeCap, maxWByWidth, Math.floor(maxHByHeight / aspect)));
+  const tubeH = Math.max(92, Math.min(maxTubeHCap, Math.round(tubeW * aspect), maxHByHeight));
 
   boardEl.style.setProperty('--tube-w', `${tubeW}px`);
   boardEl.style.setProperty('--tube-h', `${tubeH}px`);

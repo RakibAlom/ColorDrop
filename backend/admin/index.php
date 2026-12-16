@@ -42,7 +42,7 @@ $defaultCfg = [
     'admob_banner_id'           => 'ca-app-pub-8183914844375779/3912756350',
     'admob_rewarded_id'         => 'ca-app-pub-8183914844375779/6347348001',
     'admob_interstitial_id'     => 'ca-app-pub-8183914844375779/3184117718',
-    'force_interstitial_levels' => '3',
+    'force_interstitial_levels' => '7',
     'web_ads_enabled'           => '1',
     'web_adsense_client'        => 'ca-pub-8183914844375779',
     'web_adsense_banner_slot'   => '',
@@ -56,7 +56,7 @@ $defaultCfg = [
     'mcp_mode'                  => 'full',
     'mcp_api_key'               => 'cd_mcp_' . bin2hex(random_bytes(24)),
     'mcp_ip_whitelist'          => '',
-    'apk_version'               => '3.2.0',
+    'apk_version'               => '4.0.0',
     'referral_enabled'          => '1',
     'referral_min_levels'       => '3',
     'referral_inviter_coins'    => '1000',
@@ -1141,7 +1141,7 @@ $customSnippet = "POST {$mcpUrl}\nContent-Type: application/json\nAuthorization:
             <label>Android Interstitial Unit ID</label>
             <input type="text" name="admob_interstitial_id" value="<?= htmlspecialchars($appCfg['admob_interstitial_id'] ?? '') ?>" />
             <label>Force Short Interstitial Every N Passed Levels</label>
-            <input type="number" min="1" max="20" name="force_interstitial_levels" value="<?= htmlspecialchars($appCfg['force_interstitial_levels'] ?? '3') ?>" />
+            <input type="number" min="1" max="30" name="force_interstitial_levels" value="<?= htmlspecialchars($appCfg['force_interstitial_levels'] ?? '7') ?>" />
             <label style="margin-top:16px;color:#fde047;">🌐 Website Monetization (AdSense &amp; H5 Games Ads)</label>
             <label>Enable Web Ads</label>
             <select name="web_ads_enabled">

@@ -22,6 +22,7 @@ class AdMobService {
     this.isNative = Capacitor.isNativePlatform();
     this.initialized = false;
     this.bannerVisible = false;
+    this.pendingBannerHeight = 52;
     this.bannerFallbackTried = false;
     this.bannerRetryCount = 0;
     this.bannerRetryTimer = null;
@@ -33,6 +34,7 @@ class AdMobService {
     this.onStatusNotify = null;
     this.onAdEvent = null;
     this.noAdsEnabled = false;
+    this.forceInterstitialLevels = 7; // Default: short interstitial every 7 levels (resets to 0 on ANY rewarded ad!)
     this.webAdSenseClient = '';
     this.webAdSenseBannerSlot = '';
     this.webAdSenseReady = false;
@@ -47,6 +49,11 @@ class AdMobService {
       rewardedError: null,
       consentStatus: 'unknown',
     };
+  }
+
+  setForceInterstitialLevels(n) {
+    const val = Math.max(1, Math.min(30, parseInt(n, 10) || 7));
+    this.forceInterstitialLevels = val;
   }
 
   setAllowTestFallback(enabled) {
@@ -116,11 +123,12 @@ class AdMobService {
 
     if (!this.isNative) {
       this.lastAdMode = 'web';
-      this.diagnostics.bannerStatus = 'Web Ad Slot (Configure AdSense in Admin)';
+      this.diagnostics.bannerStatus = 'Dynamic (Zero Empty Space Until Live Ad Loads)';
       this.diagnostics.interstitialStatus = 'Web H5 Ads / Preview';
       this.diagnostics.rewardedStatus = 'Web H5 Ads / Preview';
-      document.body.classList.add('web-ad-preview');
-      this.setTopBannerOffsetPx(52);
+      // NEVER reserve ugly empty top space when no real banner is loaded!
+      document.body.classList.remove('web-ad-preview');
+      this.setTopBannerOffsetPx(0);
       if (options.webAdSenseClient) {
         this.initWebAdSense(options.webAdSenseClient, options.webAdSenseBannerSlot || '');
       }
@@ -128,6 +136,8 @@ class AdMobService {
     }
 
     document.body.classList.add('native-android');
+    // Start at 0px so there is ZERO empty gap while banner is loading or offline!
+    this.setTopBannerOffsetPx(0);
 
     try {
       await AdMob.initialize({
@@ -147,8 +157,11 @@ class AdMobService {
       }
 
       await AdMob.addListener(BannerAdPluginEvents.SizeChanged, (info) => {
-        if (info && typeof info.height === 'number') {
-          this.setTopBannerOffsetPx(info.height);
+        if (info && typeof info.height === 'number' && info.height > 0) {
+          this.pendingBannerHeight = info.height;
+          if (this.bannerVisible) {
+            this.setTopBannerOffsetPx(info.height);
+          }
           if (info.width && info.height) {
             this.diagnostics.bannerSize = `${info.width}x${info.height}`;
           }
@@ -159,6 +172,8 @@ class AdMobService {
         this.bannerVisible = true;
         this.bannerRetryCount = 0;
         clearTimeout(this.bannerRetryTimer);
+        // Reserve exact top spacing ONLY once the real banner has genuinely loaded!
+        this.setTopBannerOffsetPx(this.pendingBannerHeight || 54);
         if (this.bannerRequestIsTesting) {
           this.lastAdMode = 'test-fallback';
           this.diagnostics.bannerStatus = 'Google Test Banner (Test Mode Enabled)';
@@ -173,6 +188,9 @@ class AdMobService {
       await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, async (err) => {
         const formattedErr = this._formatAdError(err);
         console.warn('[AdMob] Banner failed:', formattedErr);
+        // Immediately collapse top offset to 0px so there is NEVER an empty gap!
+        this.bannerVisible = false;
+        this.setTopBannerOffsetPx(0);
         if (!this.bannerRequestIsTesting) {
           this.diagnostics.bannerError = formattedErr;
         }
@@ -183,10 +201,8 @@ class AdMobService {
           this.diagnostics.bannerStatus = `Live failed (${formattedErr}); showing Google Test Banner`;
           await this.showTopBanner(true);
         } else {
-          this.bannerVisible = false;
           this.lastAdMode = 'no-fill';
           this.diagnostics.bannerStatus = `Live No-Fill (${formattedErr})`;
-          this.setTopBannerOffsetPx(0);
           if (this.bannerRetryCount < 3) {
             this.bannerRetryCount++;
             clearTimeout(this.bannerRetryTimer);
@@ -224,12 +240,18 @@ class AdMobService {
 
   async showTopBanner(useTesting = false) {
     if (!this.isNative) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.bannerVisible = false;
+      this.setTopBannerOffsetPx(0);
+      return;
+    }
     this.bannerRequestIsTesting = Boolean(useTesting);
     try {
       try {
         const adaptive = await AdMob.getAdaptiveBannerSize();
         if (adaptive?.height) {
-          this.setTopBannerOffsetPx(adaptive.height);
+          // Cache height only — DO NOT reserve empty gap until BannerAdPluginEvents.Loaded fires!
+          this.pendingBannerHeight = adaptive.height;
         }
       } catch {}
 
@@ -241,6 +263,8 @@ class AdMobService {
         isTesting: this.bannerRequestIsTesting,
       });
     } catch (err) {
+      this.bannerVisible = false;
+      this.setTopBannerOffsetPx(0);
       this.diagnostics.bannerError = this._formatAdError(err);
       console.warn('[AdMob] showTopBanner error:', err);
     }
@@ -356,11 +380,25 @@ class AdMobService {
       window.adConfig({ preloadAdBreaks: 'on', sound: 'on' });
     } catch {}
 
-    // Mount live AdSense responsive banner inside #ad-top-rail if a slot ID is configured
+    // Mount live AdSense responsive banner inside #ad-top-rail ONLY when a slot fills (zero empty space if unfilled!)
     const rail = document.getElementById('ad-top-rail');
     if (rail && bannerSlot && !this.noAdsEnabled) {
       rail.style.pointerEvents = 'auto';
       rail.innerHTML = `<ins class="adsbygoogle" style="display:inline-block;width:100%;height:50px" data-ad-client="${clientId}" data-ad-slot="${bannerSlot}"></ins>`;
+      const ins = rail.querySelector('ins.adsbygoogle');
+      if (ins && typeof MutationObserver !== 'undefined') {
+        const obs = new MutationObserver(() => {
+          const st = ins.getAttribute('data-ad-status');
+          if (st === 'filled') {
+            document.body.classList.add('web-ad-preview');
+            this.setTopBannerOffsetPx(52);
+          } else if (st === 'unfilled') {
+            document.body.classList.remove('web-ad-preview');
+            this.setTopBannerOffsetPx(0);
+          }
+        });
+        obs.observe(ins, { attributes: true, attributeFilter: ['data-ad-status'] });
+      }
       try {
         (window.adsbygoogle = window.adsbygoogle || []).push({});
         if (this.onAdEvent) this.onAdEvent('banner', 'web_adsense_top', 'web-adsense');
@@ -489,16 +527,16 @@ class AdMobService {
   }
 
   /**
-   * Smart Ad-Friendly Force Interstitial Rule:
+   * Smart Player-Friendly Force Interstitial Rule:
    * - Never shown if player owns No-Ads Pack.
-   * - Never shown if player already watched any Rewarded Ad on this level.
-   * - Automatically triggers a short/skippable Interstitial after every 3 consecutive
-   *   completed levels with zero ads watched.
+   * - Never shown if player watched ANY Rewarded Ad (resets counter back to 0!).
+   * - Automatically triggers a short/skippable Interstitial after every 7 consecutive
+   *   completed levels (configurable in Admin Panel) with zero ads watched.
    */
   shouldShowPostLevelInterstitial({ levelsSinceLastAd = 0, rewardedWatchedThisLevel = false, noAdsPurchased = false }) {
     if (noAdsPurchased || this.noAdsEnabled) return false;
     if (rewardedWatchedThisLevel) return false;
-    return levelsSinceLastAd >= 3;
+    return levelsSinceLastAd >= (this.forceInterstitialLevels || 7);
   }
 
   async showInterstitialIfEligible(context) {
@@ -506,11 +544,12 @@ class AdMobService {
       return false;
     }
 
+    const placementTag = `every_${this.forceInterstitialLevels || 7}_levels`;
     if (!this.isNative) {
       if (this.onSimulatedAdHandler) {
         await this.onSimulatedAdHandler('interstitial', 'Quick Level Break');
       }
-      if (this.onAdEvent) this.onAdEvent('interstitial', 'every_3_levels', 'web');
+      if (this.onAdEvent) this.onAdEvent('interstitial', placementTag, 'web');
       return true;
     }
 
@@ -533,7 +572,7 @@ class AdMobService {
         }
         this.interstitialReady = false;
         if (shown && this.onAdEvent) {
-          this.onAdEvent('interstitial', 'every_3_levels', this.lastAdMode);
+          this.onAdEvent('interstitial', placementTag, this.lastAdMode);
         }
         this.preloadInterstitial();
         resolve(shown);

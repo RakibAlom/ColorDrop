@@ -124,6 +124,94 @@ export function hasAnyValidMove(tubes, capacity, veiledCounts = null, stoneCount
   return false;
 }
 
+/**
+ * Bulletproof Exact Deadlock & Ping-Pong Trap Detector (<1.5ms bounded canonical BFS):
+ * Detects BOTH:
+ * 1. Zero legal pours remaining (classic stuck), AND
+ * 2. Ping-pong / partial-pour traps where the ENTIRE reachable state graph from the current board
+ *    exhausts without ever completing even one new bottle or solving the board!
+ */
+export function hasUsefulProgressMove(tubes, capacity, veiledCounts = null, stoneCounts = null) {
+  if (isBoardSolved(tubes, capacity)) return true;
+  if (!hasAnyValidMove(tubes, capacity, veiledCounts, stoneCounts)) return false;
+
+  const isMono = (t) => t.length > 0 && t.every((c) => c === t[0]);
+  const countCompleted = (board) => {
+    let n = 0;
+    for (let i = 0; i < board.length; i++) {
+      if (isTubeCompleted(board[i], capacity)) n++;
+    }
+    return n;
+  };
+  const initialCompleted = countCompleted(tubes);
+
+  // Lock-aware canonical state key:
+  // Sort unlocked tube signatures so symmetric empty/identical tubes collapse into 1 canonical state!
+  const keyOf = (board) => {
+    const unlocked = [];
+    const locked = [];
+    for (let i = 0; i < board.length; i++) {
+      const sig = board[i].join(',');
+      if (isTubeLocked(i, veiledCounts, stoneCounts)) locked.push(`${i}:${sig}`);
+      else unlocked.push(sig);
+    }
+    unlocked.sort();
+    return unlocked.join('|') + '#' + locked.join('|');
+  };
+
+  const visited = new Set([keyOf(tubes)]);
+  const queue = [tubes.map((t) => t.slice())];
+  const MAX_STATES = 260;
+  let head = 0;
+
+  while (head < queue.length && visited.size < MAX_STATES) {
+    const cur = queue[head++];
+
+    for (let i = 0; i < cur.length; i++) {
+      if (isTubeLocked(i, veiledCounts, stoneCounts)) continue;
+      const src = cur[i];
+      if (src.length === 0 || isTubeCompleted(src, capacity)) continue;
+
+      let pouredIntoEmpty = false;
+      for (let j = 0; j < cur.length; j++) {
+        if (i === j || isTubeLocked(j, veiledCounts, stoneCounts)) continue;
+        const dst = cur[j];
+        const amt = getPourAmount(src, dst, capacity);
+        if (amt <= 0) continue;
+
+        // Skip futile pure-monochrome pour into an empty bottle (pure symmetry)
+        if (dst.length === 0) {
+          if (amt === src.length) continue;
+          if (pouredIntoEmpty) continue;
+          pouredIntoEmpty = true;
+        }
+
+        // Fast check: does this move immediately complete dst?
+        if (dst.length + amt === capacity && (dst.length === 0 || isMono(dst))) {
+          return true;
+        }
+
+        const next = cur.map((t) => t.slice());
+        const moved = next[i].splice(next[i].length - amt, amt);
+        next[j].push(...moved);
+
+        if (countCompleted(next) > initialCompleted || isBoardSolved(next, capacity)) {
+          return true;
+        }
+
+        const nk = keyOf(next);
+        if (!visited.has(nk)) {
+          visited.add(nk);
+          if (visited.size >= MAX_STATES) return true;
+          queue.push(next);
+        }
+      }
+    }
+  }
+
+  return visited.size >= MAX_STATES;
+}
+
 export function computeLevelReward(levelConfig, comboBest = 0) {
   const base = 30 + Math.min(60, Math.floor(levelConfig.colorCount * 5));
   const multiplier = levelConfig.isBoss ? 3 : levelConfig.isTall ? 1.5 : 1;

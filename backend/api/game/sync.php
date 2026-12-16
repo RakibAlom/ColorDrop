@@ -42,7 +42,11 @@ $device = is_array($body['device'] ?? null) ? $body['device'] : [];
 $saveBlob = isset($body['save_blob']) ? json_encode($body['save_blob']) : null;
 
 $ip = get_client_ip();
-$geo = detect_geo_info($pdo, $ip, (string)($device['timezone'] ?? ''));
+// Never block gameplay cloud sync waiting on external GeoIP APIs (uses CDN headers + MySQL cache in <1ms!)
+$geo = detect_geo_info($pdo, $ip, (string)($device['timezone'] ?? ''), false);
+if ($geo['code'] === 'XX' && !empty($user['country_code']) && $user['country_code'] !== 'XX') {
+    $geo = ['code' => (string)$user['country_code'], 'country' => (string)($user['country_name'] ?? ''), 'city' => $user['city'] ?? null];
+}
 $devInfo = detect_device_info($device);
 
 // If Admin edited player coins/level/boosters on server, DO NOT let stale client overwrite it!

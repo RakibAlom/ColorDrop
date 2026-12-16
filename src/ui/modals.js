@@ -13,6 +13,7 @@ export class ModalManager {
     this.adRoot = adRootEl;
     this.adCard = adCardEl;
     this.locked = false;
+    this.closeTimer = null;
 
     this.backdrop.addEventListener('click', () => {
       if (!this.locked) this.close();
@@ -20,17 +21,30 @@ export class ModalManager {
   }
 
   open(html, { locked = false, extraClass = '' } = {}) {
+    clearTimeout(this.closeTimer);
     this.locked = locked;
+    this.root.classList.remove('modal-closing');
     this.card.className = `modal-card ${extraClass}`.trim();
     this.card.innerHTML = html;
     this.root.classList.remove('hidden');
+    // Force smooth spring entry animation on GPU compositor
+    this.root.classList.remove('modal-open');
+    void this.root.offsetWidth;
+    this.root.classList.add('modal-open');
   }
 
   close() {
+    clearTimeout(this.closeTimer);
     this.locked = false;
-    this.root.classList.add('hidden');
-    this.card.innerHTML = '';
-    this.card.className = 'modal-card';
+    if (this.root.classList.contains('hidden')) return;
+    this.root.classList.remove('modal-open');
+    this.root.classList.add('modal-closing');
+    this.closeTimer = setTimeout(() => {
+      this.root.classList.add('hidden');
+      this.root.classList.remove('modal-closing');
+      this.card.innerHTML = '';
+      this.card.className = 'modal-card';
+    }, 170);
   }
 
   /**
@@ -451,25 +465,52 @@ export class ModalManager {
   /**
    * Out-of-Moves Rescue Popup (matching UI Examples "No Time Left / Stuck" modal)
    */
-  openStuckModal({ onAddTube, onShuffle, onUndo, onRestart }) {
+  openStuckModal({
+    coinCost = 300,
+    currentCoins = 0,
+    extraAdded = 0,
+    onWatchAdTube,
+    onBuyCoinTube,
+    onAddTube,
+    onShuffle,
+    onUndo,
+    onRestart,
+  }) {
+    const canAddMore = extraAdded < 2;
+    const canAfford = currentCoins >= coinCost;
     this.open(
       `
-      <div class="studio-ribbon-top">No Moves Left</div>
+      <div class="studio-ribbon-top" style="background:linear-gradient(180deg,#f59e0b,#b45309);">⚠️ No Moves Left</div>
       <button class="studio-close-x" id="m-close">✕</button>
       <div class="cream-card-row" style="text-align:center;margin-bottom:12px;">
         <div style="font-size:36px;margin-bottom:4px;">🧪</div>
-        <strong>Stuck on this pour?</strong>
-        <p class="cream-muted" style="margin:4px 0 0;">Add an extra bottle or shuffle to keep your streak alive!</p>
+        <strong style="font-size:16px;">No Matching Pours Available!</strong>
+        <p class="cream-muted" style="margin:5px 0 0;font-size:12.5px;line-height:1.45;">
+          ${
+            canAddMore
+              ? 'Add <strong>+1 Extra Empty Bottle</strong> with a quick Ad or Coins, or Shuffle / Undo to keep going!'
+              : 'Use <strong>Shuffle</strong>, <strong>Undo</strong>, or <strong>Restart</strong> to beat this level!'
+          }
+        </p>
       </div>
-      <div class="btn-row" style="flex-direction:column;">
-        <button class="btn-green-3d" id="st-add-tube">
-          <span class="btn-ico-sm">${ICONS.adVideo}</span>
-          <span>Watch Ad • Add +1 Bottle</span>
-        </button>
+      <div class="btn-row" style="flex-direction:column;gap:8px;">
+        ${
+          canAddMore
+            ? `
+              <button class="btn-orange-3d" id="st-add-tube-ad">
+                <span class="btn-ico-sm">${ICONS.adVideo}</span>
+                <span>Watch Ad • Free +1 Bottle</span>
+              </button>
+              <button class="btn-green-3d" id="st-add-tube-coin" ${canAfford ? '' : 'disabled'}>
+                <span>🪙 Add +1 Bottle • ${coinCost.toLocaleString()} Coins</span>
+              </button>
+            `
+            : ''
+        }
         <div class="btn-row" style="margin-top:0;">
-          <button class="btn-orange-3d sm" id="st-shuffle">Shuffle</button>
-          <button class="btn-blue-3d sm" id="st-undo">Undo</button>
-          <button class="btn-blue-3d sm" id="st-restart">Restart</button>
+          <button class="btn-blue-3d sm" id="st-shuffle">🔀 Shuffle</button>
+          <button class="btn-blue-3d sm" id="st-undo">↩️ Undo</button>
+          <button class="btn-blue-3d sm" id="st-restart">🔄 Restart</button>
         </div>
       </div>
     `,
@@ -477,21 +518,33 @@ export class ModalManager {
     );
 
     this.card.querySelector('#m-close').onclick = () => this.close();
-    this.card.querySelector('#st-add-tube').onclick = () => {
-      this.close();
-      onAddTube();
-    };
+    const adBtn = this.card.querySelector('#st-add-tube-ad');
+    if (adBtn) {
+      adBtn.onclick = () => {
+        this.close();
+        if (onWatchAdTube) onWatchAdTube();
+        else if (onAddTube) onAddTube();
+      };
+    }
+    const coinBtn = this.card.querySelector('#st-add-tube-coin');
+    if (coinBtn && canAfford) {
+      coinBtn.onclick = () => {
+        this.close();
+        if (onBuyCoinTube) onBuyCoinTube();
+        else if (onAddTube) onAddTube();
+      };
+    }
     this.card.querySelector('#st-shuffle').onclick = () => {
       this.close();
-      onShuffle();
+      if (onShuffle) onShuffle();
     };
     this.card.querySelector('#st-undo').onclick = () => {
       this.close();
-      onUndo();
+      if (onUndo) onUndo();
     };
     this.card.querySelector('#st-restart').onclick = () => {
       this.close();
-      onRestart();
+      if (onRestart) onRestart();
     };
   }
 
@@ -783,6 +836,86 @@ export class ModalManager {
   }
 
   /**
+   * Premium High-Coin Magic Boosters Popup (🔑 Break Seal + 🪄 Color Magnet — Coin/Token ONLY, never trivialized by free ads!)
+   */
+  openMagicBoostersModal({
+    unlockTokens = 0,
+    magnetTokens = 0,
+    unlockCoinCost = 1500,
+    magnetCoinCost = 2500,
+    currentCoins = 0,
+    hasLocks = false,
+    onUseUnlock,
+    onUseMagnet,
+  }) {
+    const canUnlock = hasLocks && (unlockTokens > 0 || currentCoins >= unlockCoinCost);
+    const canMagnet = magnetTokens > 0 || currentCoins >= magnetCoinCost;
+
+    this.open(
+      `
+      <div class="studio-ribbon-top" style="background:linear-gradient(180deg,#ec4899,#9d174d);">✨ Magic Boosters</div>
+      <button class="studio-close-x" id="m-close">✕</button>
+      <div class="cream-list-stack">
+        <div class="cream-card-row">
+          <div class="cream-row-top" style="margin-bottom:8px;">
+            <div>
+              <strong>🔑 Break Seal (${unlockTokens} owned)</strong>
+              <div class="cream-muted">Instantly unlock 1 Rope Veil or Vine Lock on Boss levels.</div>
+            </div>
+          </div>
+          <button class="btn-orange-3d sm" id="mb-unlock-btn" ${canUnlock ? '' : 'disabled'}>
+            ${
+              !hasLocks
+                ? 'No Locked Bottles Here'
+                : unlockTokens > 0
+                  ? 'Use 1 Key • Unlock Now'
+                  : `🪙 Unlock Seal • ${unlockCoinCost.toLocaleString()} Coins`
+            }
+          </button>
+        </div>
+
+        <div class="cream-card-row">
+          <div class="cream-row-top" style="margin-bottom:8px;">
+            <div>
+              <strong>🪄 Color Magnet (${magnetTokens} owned)</strong>
+              <div class="cream-muted">Gathers &amp; seals 1 complete color bottle automatically.</div>
+            </div>
+          </div>
+          <button class="btn-green-3d sm" id="mb-magnet-btn" ${canMagnet ? '' : 'disabled'}>
+            ${
+              magnetTokens > 0
+                ? 'Use 1 Magnet • Sort 1 Color'
+                : `🪙 Color Magnet • ${magnetCoinCost.toLocaleString()} Coins`
+            }
+          </button>
+        </div>
+
+        <div style="text-align:center;font-size:11.5px;color:#fef08a;font-weight:800;margin-top:2px;">
+          🪙 Balance: ${currentCoins.toLocaleString()} Coins • Buy bulk packs in Shop → Boosts
+        </div>
+      </div>
+    `,
+      { extraClass: 'studio-popup' }
+    );
+
+    this.card.querySelector('#m-close').onclick = () => this.close();
+    const uBtn = this.card.querySelector('#mb-unlock-btn');
+    if (uBtn && canUnlock) {
+      uBtn.onclick = () => {
+        this.close();
+        if (onUseUnlock) onUseUnlock();
+      };
+    }
+    const mBtn = this.card.querySelector('#mb-magnet-btn');
+    if (mBtn && canMagnet) {
+      mBtn.onclick = () => {
+        this.close();
+        if (onUseMagnet) onUseMagnet();
+      };
+    }
+  }
+
+  /**
    * 🎁 Invite & Earn (100% Verified Active Friend Referral System)
    */
   openInviteModal({ data, isSignedIn, pendingRefCode = '', onOpenSignIn, onApplyCode, onShare, onCopy }) {
@@ -1018,9 +1151,12 @@ export class ModalManager {
         <button class="btn-green-3d" id="gpay-confirm-btn">Pay $${Number(amountUsd).toFixed(2)} with Google Pay</button>
         <button class="btn-blue-3d sm" id="gpay-cancel-btn" style="margin-top:8px;">Cancel</button>
       `;
-      targetRoot.classList.remove('hidden');
+      targetRoot.classList.remove('hidden', 'modal-closing', 'modal-open');
+      void targetRoot.offsetWidth;
+      targetRoot.classList.add('modal-open');
 
       const finish = (val) => {
+        targetRoot.classList.remove('modal-open');
         targetRoot.classList.add('hidden');
         targetCard.innerHTML = '';
         resolve(val);
@@ -1063,14 +1199,16 @@ export class ModalManager {
             ${
               type === 'rewarded'
                 ? 'Rewarded Ad preview (Google AdMob renders natively on Android).'
-                : 'Short skippable Interstitial after 3 levels without rewarded ads.'
+                : 'Short skippable Interstitial after 7 levels without rewarded ads.'
             }
           </p>
         </div>
         <button class="btn-green-3d" id="sim-ad-finish" disabled>Please wait (${sec}s)...</button>
         ${type === 'rewarded' ? '<button class="btn-blue-3d sm" id="sim-ad-cancel" style="margin-top:8px;">Skip (No Reward)</button>' : ''}
       `;
-      targetRoot.classList.remove('hidden');
+      targetRoot.classList.remove('hidden', 'modal-closing', 'modal-open');
+      void targetRoot.offsetWidth;
+      targetRoot.classList.add('modal-open');
 
       const finishBtn = targetCard.querySelector('#sim-ad-finish');
       const cancelBtn = targetCard.querySelector('#sim-ad-cancel');
@@ -1088,6 +1226,7 @@ export class ModalManager {
 
       const closeOverlay = (result) => {
         clearInterval(timer);
+        targetRoot.classList.remove('modal-open');
         targetRoot.classList.add('hidden');
         targetCard.innerHTML = '';
         resolve(result);

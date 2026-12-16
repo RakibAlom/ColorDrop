@@ -90,6 +90,8 @@ export function createDefaultSave() {
     freeUndoTokens: 2,
     freeHintTokens: 2,
     freeShuffleTokens: 2,
+    freeUnlockTokens: 0,
+    freeMagnetTokens: 0,
     noAdsPurchased: false,
     adFreeUntil: 0,
     unlockedTubeSkins: ['classic'],
@@ -214,6 +216,8 @@ export function loadSave() {
       if (typeof merged.serverSyncVersion !== 'number') merged.serverSyncVersion = 0;
       if (typeof merged.adFreeUntil !== 'number') merged.adFreeUntil = 0;
       if (typeof merged.freeHintTokens !== 'number') merged.freeHintTokens = 2;
+      if (typeof merged.freeUnlockTokens !== 'number') merged.freeUnlockTokens = 0;
+      if (typeof merged.freeMagnetTokens !== 'number') merged.freeMagnetTokens = 0;
       if (typeof merged.levelsSinceLastAd !== 'number') merged.levelsSinceLastAd = 0;
       if (!merged.unlockedTubeSkins.includes('classic')) merged.unlockedTubeSkins = ['classic'];
       if (!SKIN_VALID_SET.has(merged.equippedTubeSkin)) merged.equippedTubeSkin = 'classic';

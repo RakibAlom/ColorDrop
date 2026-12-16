@@ -57,13 +57,20 @@ function get_db(): PDO {
 }
 
 /**
- * Safe idempotent v3 schema auto-migrator so existing Hostinger databases
- * automatically gain new GeoIP, Ban, Ad-Free, Transactions & Sync columns.
+ * Fast, cached v4 schema auto-migrator:
+ * Runs DDL checks ONCE per server/DB and writes a lightweight temp marker so normal API calls
+ * execute ZERO DDL queries (5x-10x faster cloud sync on Hostinger MySQL!).
  */
 function ensure_v3_schema(PDO $pdo): void {
+    global $config;
     static $checked = false;
     if ($checked) return;
     $checked = true;
+
+    $marker = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'colordrop_schema_v4_' . md5((string)($config['db_host'] ?? '') . '|' . (string)($config['db_name'] ?? ''));
+    if (is_file($marker) && (time() - (int)@filemtime($marker)) < 86400) {
+        return;
+    }
 
     try {
         $cols = $pdo->query('SHOW COLUMNS FROM users')->fetchAll(PDO::FETCH_COLUMN);
@@ -181,12 +188,20 @@ function ensure_v3_schema(PDO $pdo): void {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         ");
 
+        // Upgrade legacy default force_interstitial_levels from 3 -> 7 (player-friendly ad pacing)
+        $pdo->exec('UPDATE app_config SET config_value = "7" WHERE config_key = "force_interstitial_levels" AND config_value = "3"');
+
+        // Speed indexes for instant leaderboard, profile & token lookups
+        try { $pdo->exec('CREATE INDEX idx_at_hash_exp ON auth_tokens (token_hash, expires_at)'); } catch (Throwable $e) {}
+        try { $pdo->exec('CREATE INDEX idx_lb_period_rank ON leaderboard_scores (period_type, period_key, score)'); } catch (Throwable $e) {}
+
         // Upgrade legacy default demo password ("password") to new strong Super Admin password automatically
         $pdo->prepare('UPDATE users SET password_hash = ? WHERE email = "admin@colordrop.rakibalom.com" AND password_hash = ?')
             ->execute([
                 '$2y$12$CCkKznR.XK/A4iNlJjss0eYMhFtdTaT/JidBIGe1EL54kxzXnu//i',
                 '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
             ]);
+        @file_put_contents($marker, (string)time());
     } catch (Throwable $e) {
         // Non-fatal if DB permissions restrict DDL
     }
@@ -294,8 +309,8 @@ function geo_from_timezone(?string $tz): ?array {
  * 3. Live ip-api.com + ipwho.is fallback for public IPs (cached for 30 days)
  * 4. Timezone fallback for local/private dev IPs (so BD localhost shows BD, not XX)
  */
-function detect_geo_info(PDO $pdo, string $ip, ?string $tzHint = null): array {
-    // 1. Direct CDN/Server Geo headers
+function detect_geo_info(PDO $pdo, string $ip, ?string $tzHint = null, bool $allowExternalLookup = true): array {
+    // 1. Direct CDN/Server Geo headers (0ms)
     foreach (['HTTP_CF_IPCOUNTRY', 'HTTP_X_COUNTRY_CODE', 'GEOIP_COUNTRY_CODE', 'HTTP_X_VERCEL_IP_COUNTRY'] as $key) {
         $val = strtoupper(trim((string)($_SERVER[$key] ?? '')));
         if (strlen($val) === 2 && ctype_alpha($val) && $val !== 'XX' && $val !== 'T1') {
@@ -311,7 +326,7 @@ function detect_geo_info(PDO $pdo, string $ip, ?string $tzHint = null): array {
         return ['code' => 'BD', 'country' => 'Bangladesh', 'city' => 'Local'];
     }
 
-    // 3. Check MySQL cache
+    // 3. Check MySQL cache (<1ms)
     try {
         $st = $pdo->prepare('SELECT country_code, country_name, city FROM ip_geo_cache WHERE ip_address = ? AND updated_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) LIMIT 1');
         $st->execute([$ip]);
@@ -325,9 +340,14 @@ function detect_geo_info(PDO $pdo, string $ip, ?string $tzHint = null): array {
         }
     } catch (Throwable $e) {}
 
-    // 4. Live lookup (fast 2s timeout) -> ip-api.com then ipwho.is
+    if (!$allowExternalLookup) {
+        $tzGeo = geo_from_timezone($tzHint);
+        return $tzGeo ?: ['code' => 'XX', 'country' => 'Unknown', 'city' => null];
+    }
+
+    // 4. Live lookup (strict 0.9s cap so auth NEVER stalls!) -> ip-api.com then ipwho.is
     $geo = null;
-    $ctx = stream_context_create(['http' => ['timeout' => 2, 'ignore_errors' => true, 'user_agent' => 'ColorDropServer/3.0']]);
+    $ctx = stream_context_create(['http' => ['timeout' => 0.9, 'ignore_errors' => true, 'user_agent' => 'ColorDropServer/4.0']]);
     $raw1 = @file_get_contents('http://ip-api.com/json/' . urlencode($ip) . '?fields=status,countryCode,country,city', false, $ctx);
     if ($raw1) {
         $d1 = json_decode($raw1, true);

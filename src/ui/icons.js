@@ -100,6 +100,13 @@ export const ICONS = {
 
   skip: `<svg viewBox="0 0 28 28" fill="none"><path d="M6 6l11 8-11 8V6zM21 6v16" fill="#FDE047" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
 
+  magic: `<svg viewBox="0 0 28 28" fill="none">
+    <path d="M6 22L17 11" stroke="#FDE047" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M18 4l1.4 3.6L23 9l-3.6 1.4L18 14l-1.4-3.6L13 9l3.6-1.4L18 4z" fill="#FEF08A" stroke="#FFFFFF" stroke-width="1"/>
+    <circle cx="8" cy="9" r="1.6" fill="#7DD3FC"/>
+    <circle cx="22" cy="18" r="1.8" fill="#F472B6"/>
+  </svg>`,
+
   // Core Navigation & Controls
   home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 001 1h4v-5h4v5h4a1 1 0 001-1V9.5"/></svg>`,
   map: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z"/><path d="M9 3v15M15 6v15"/></svg>`,

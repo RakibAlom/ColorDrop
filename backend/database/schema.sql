@@ -202,7 +202,7 @@ INSERT IGNORE INTO `app_config` (`config_key`, `config_value`) VALUES
   ('admob_banner_id', 'ca-app-pub-8183914844375779/3912756350'),
   ('admob_rewarded_id', 'ca-app-pub-8183914844375779/6347348001'),
   ('admob_interstitial_id', 'ca-app-pub-8183914844375779/3184117718'),
-  ('force_interstitial_levels', '3'),
+  ('force_interstitial_levels', '7'),
   ('web_ads_enabled', '1'),
   ('web_adsense_client', 'ca-pub-8183914844375779'),
   ('web_adsense_banner_slot', ''),
@@ -216,7 +216,7 @@ INSERT IGNORE INTO `app_config` (`config_key`, `config_value`) VALUES
   ('mcp_mode', 'full'),
   ('mcp_api_key', 'cd_mcp_live_8c74b91a6e3d502f4b8e1c9a7d204f63e8a1b5c9d2f47061'),
   ('mcp_ip_whitelist', ''),
-  ('apk_version', '3.0.0');
+  ('apk_version', '4.1.1');
 
 -- Default Super Admin Account
 -- Email: admin@colordrop.rakibalom.com

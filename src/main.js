@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import {
   AMBIENT_THEMES,
   AVATAR_CATALOG,
+  BOTTLE_CATEGORIES,
   GPAY_COIN_PACKS,
   LEADERBOARD_CONFIG,
   LEVEL_MILESTONE_STEP,
@@ -11,7 +12,9 @@ import {
   SHOP_BOOSTER_PACKS,
   SPIN_PRIZES,
   STREAK_REWARDS,
+  THEME_MAP,
   TUBE_SKINS,
+  WORLD_CATEGORIES,
 } from './data/catalog.js';
 import {
   advanceLocksOnBottleComplete,
@@ -22,6 +25,7 @@ import {
   computeLevelReward,
   getPourAmount,
   hasAnyValidMove,
+  hasUsefulProgressMove,
   isBoardSolved,
   isTubeCompleted,
   isTubeLocked,
@@ -88,6 +92,8 @@ class ColorDropApp {
     this.activeScreen = 'splash'; // 'splash' | 'hub' | 'game'
     this.activeTab = 'home'; // 'home' | 'map' | 'shop' | 'ranks' | 'profile'
     this.shopTab = 'featured'; // 'featured' | 'skins' | 'themes' | 'boosters'
+    this.bottleCategory = 'all';
+    this.worldCategory = 'all';
     this.mapChapter = Math.floor(((this.state.unlockedLevel || 1) - 1) / 50);
 
     // Leaderboard state
@@ -106,9 +112,12 @@ class ColorDropApp {
     this.activePours = 0;
     this.isAdBusy = false;
     this.isAccountBanned = false;
+    this.isBoardStuck = false;
     this.newlyReceivedTube = -1;
     this.shouldAnimateIntro = false;
     this.introCleanupTimer = null;
+    this.stuckModalTimer = null;
+    this.syncDebounceTimer = null;
     this.toastTimer = null;
     this.comboTimer = null;
     this.levelStartTimer = null;
@@ -163,6 +172,7 @@ class ColorDropApp {
       hudCoins: document.getElementById('hud-coins'),
       hudMoves: document.getElementById('hud-moves'),
       subTags: document.getElementById('sub-tags'),
+      stuckAlertPill: document.getElementById('stuck-alert-pill'),
       cratesTray: document.getElementById('crates-tray'),
       levelStartToast: document.getElementById('level-start-toast'),
       lsEyebrow: document.getElementById('ls-eyebrow'),
@@ -173,10 +183,12 @@ class ColorDropApp {
       badgeTube: document.getElementById('badge-tube'),
       badgeShuffle: document.getElementById('badge-shuffle'),
       badgeHint: document.getElementById('badge-hint'),
+      badgeMagic: document.getElementById('badge-magic'),
       btnUndo: document.getElementById('btn-undo'),
       btnAddTube: document.getElementById('btn-add-tube'),
       btnShuffle: document.getElementById('btn-shuffle'),
       btnHint: document.getElementById('btn-hint'),
+      btnMagic: document.getElementById('btn-magic'),
       btnSkip: document.getElementById('btn-skip'),
       toast: document.getElementById('toast'),
     };
@@ -190,44 +202,23 @@ class ColorDropApp {
     );
   }
 
-  async init() {
+  init() {
     if (Capacitor.isNativePlatform()) {
-      document.body.classList.add('native-android');
-      try {
-        await SafeArea.setSystemBarsStyle({ style: SystemBarsStyle.Dark });
-      } catch {}
+      const plat = Capacitor.getPlatform();
+      document.body.classList.add('native-mobile');
+      if (plat === 'ios') document.body.classList.add('native-ios');
+      else document.body.classList.add('native-android');
+      // Non-blocking native status bar setup so startup NEVER hangs
+      Promise.resolve()
+        .then(() => SafeArea.setSystemBarsStyle({ style: SystemBarsStyle.Dark }))
+        .catch(() => {});
     }
 
     admob.setSimulatedAdHandler((type, label) => this.modals.openSimulatedAd(type, label));
     admob.setStatusNotifyHandler((msg) => this.showToast(msg));
     admob.setAdEventHandler((adType, placement, mode) => this.recordAdEvent(adType, placement, mode));
 
-    const adFreeNow = this.isAdFreeActive();
-    if (adFreeNow) {
-      await admob.setNoAdsEnabled(true);
-    } else {
-      await admob.init({
-        allowTestFallback: this.state.settings?.adFallbackEnabled !== false,
-      });
-    }
-
-    // Pull live server config (Web AdSense/H5 Ads + Google Pay Merchant + Maintenance Notice)
-    cloudApi.fetchPublicConfig().then((res) => {
-      if (!res?.ok || !res.data) return;
-      const cfg = res.data;
-      payments.configure(cfg);
-      googleAuth.configure({
-        enabled: cfg.google_login_enabled !== false,
-        clientId: cfg.google_client_id || '',
-      });
-      if (!Capacitor.isNativePlatform() && cfg.web_ads_enabled && cfg.web_adsense_client && !this.isAdFreeActive()) {
-        admob.initWebAdSense(cfg.web_adsense_client, cfg.web_adsense_banner_slot || '');
-      }
-      if (cfg.maintenance_mode && cfg.maintenance_message) {
-        this.showToast(`Notice: ${cfg.maintenance_message}`);
-      }
-    });
-
+    // Mount visual shell & settings IMMEDIATELY on Frame 1 (Zero startup block!)
     this.mountVectorIcons();
     this.captureIncomingReferralParam();
     this.renderSplashHero();
@@ -241,10 +232,15 @@ class ColorDropApp {
     window.addEventListener('focus', () => this.pollAuthoritativeProfile());
     window.addEventListener('online', () => {
       this.pollAuthoritativeProfile();
-      this.syncCloudSafe();
+      this.scheduleCloudSync(true);
     });
 
-    if (!Array.isArray(this.state.tubes) || this.state.tubes.length === 0) {
+    // Auto-heal empty or broken already-solved saved boards (e.g. legacy Level 60/120 saves)
+    if (
+      !Array.isArray(this.state.tubes) ||
+      this.state.tubes.length === 0 ||
+      (!this.state.isBoardCompleted && isBoardSolved(this.state.tubes, this.state.capacity))
+    ) {
       this.prepareLevelData(this.state.currentLevel, this.state.boardMode, this.state.dailyDateKey);
     }
 
@@ -253,20 +249,55 @@ class ColorDropApp {
     this.startPlaytimeTracker();
     this.startAuthoritativeProfileSync();
 
-    // Report install / session start telemetry silently (never blocks offline play!)
-    if (!this.state.installReported) {
-      this.state.installReported = true;
-      this.saveState();
-      cloudApi.trackEvent(this.state, 'app_install', { version: '3.1.0' }).catch(() => {});
-    }
-    cloudApi.trackEvent(this.state, 'session_start', {}).catch(() => {});
-
+    // Silky smooth splash reveal — logo is already painted in static HTML!
     setTimeout(() => {
       this.els.splash.classList.add('fade-out');
       this.showHubScreen('home');
-      setTimeout(() => this.els.splash.classList.add('hidden'), 360);
+      setTimeout(() => this.els.splash.classList.add('hidden'), 340);
+    }, 420);
+
+    // Non-blocking background initialization (AdMob, live config, profile & telemetry)
+    const bootBackgroundServices = async () => {
+      try {
+        if (this.isAdFreeActive()) {
+          await admob.setNoAdsEnabled(true);
+        } else {
+          await admob.init({
+            allowTestFallback: this.state.settings?.adFallbackEnabled !== false,
+          });
+        }
+      } catch {}
+
+      cloudApi.fetchPublicConfig().then((res) => {
+        if (!res?.ok || !res.data) return;
+        const cfg = res.data;
+        payments.configure(cfg);
+        googleAuth.configure({
+          enabled: cfg.google_login_enabled !== false,
+          clientId: cfg.google_client_id || '',
+        });
+        if (typeof cfg.force_interstitial_levels === 'number' && cfg.force_interstitial_levels > 0) {
+          admob.setForceInterstitialLevels(cfg.force_interstitial_levels);
+        }
+        if (!Capacitor.isNativePlatform() && cfg.web_ads_enabled && cfg.web_adsense_client && !this.isAdFreeActive()) {
+          admob.initWebAdSense(cfg.web_adsense_client, cfg.web_adsense_banner_slot || '');
+        }
+        if (cfg.maintenance_mode && cfg.maintenance_message) {
+          this.showToast(`Notice: ${cfg.maintenance_message}`);
+        }
+      }).catch(() => {});
+
       this.pollAuthoritativeProfile();
-    }, 620);
+
+      if (!this.state.installReported) {
+        this.state.installReported = true;
+        this.saveState();
+        cloudApi.trackEvent(this.state, 'app_install', { version: '4.1.0' }).catch(() => {});
+      }
+      cloudApi.trackEvent(this.state, 'session_start', { version: '4.1.0' }).catch(() => {});
+    };
+
+    setTimeout(bootBackgroundServices, 60);
   }
 
   isSuperAdmin() {
@@ -382,6 +413,18 @@ class ColorDropApp {
     if (res.ok && res.data?.user_state) {
       this.applyAuthoritativeServerState(res.data.user_state, { silent: false });
     }
+  }
+
+  scheduleCloudSync(immediate = false) {
+    if (!this.state.account?.token) return;
+    clearTimeout(this.syncDebounceTimer);
+    if (immediate) {
+      this.syncCloudSafe();
+      return;
+    }
+    this.syncDebounceTimer = setTimeout(() => {
+      this.syncCloudSafe();
+    }, 900);
   }
 
   async syncCloudSafe() {
@@ -552,6 +595,7 @@ class ColorDropApp {
       'ico-hint': ICONS.hint,
       'ico-add-tube': ICONS.addTube,
       'ico-shuffle': ICONS.shuffle,
+      'ico-magic': ICONS.magic,
       'ico-skip': ICONS.skip,
     };
     Object.entries(map).forEach(([id, svg]) => {
@@ -561,10 +605,12 @@ class ColorDropApp {
   }
 
   renderSplashHero() {
+    // Keep pre-rendered static logo in index.html untouched so there is zero logo flicker on open!
+    if (this.els.splashBottles.querySelector('.splash-logo-img')) return;
     this.els.splashBottles.innerHTML = `
       <div class="splash-logo-orb">
         <div class="splash-orb-ring"></div>
-        <img src="/logo.png" alt="ColorDrop" class="splash-logo-img" />
+        <img src="/logo.png" alt="ColorDrop" class="splash-logo-img" decoding="sync" fetchpriority="high" />
       </div>
     `;
   }
@@ -952,20 +998,43 @@ class ColorDropApp {
     }
 
     if (this.shopTab === 'skins') {
-      this.els.shopBody.innerHTML = `<div class="shop-grid-2">${TUBE_SKINS.map((skin) => {
-        const unlocked = this.state.unlockedTubeSkins.includes(skin.id);
-        const equipped = this.state.equippedTubeSkin === skin.id;
-        return `
-          <div class="shop-item-card ${equipped ? 'equipped' : ''}">
-            <div class="shop-bottle-preview" data-preview-skin="${skin.id}"></div>
-            <strong style="font-size:13px;">${skin.name}</strong>
-            <span style="font-size:10.5px;color:#bae6fd;line-height:1.25;">${skin.desc}</span>
-            <button class="${equipped ? 'btn-blue-3d' : unlocked ? 'btn-green-3d' : 'btn-orange-3d'} sm" data-skin="${skin.id}" style="margin-top:auto;">
-              ${equipped ? 'Equipped' : unlocked ? 'Equip' : `${skin.price.toLocaleString()} Coins`}
-            </button>
-          </div>
-        `;
-      }).join('')}</div>`;
+      const cat = this.bottleCategory || 'all';
+      const filtered = cat === 'all' ? TUBE_SKINS : TUBE_SKINS.filter((s) => s.category === cat);
+      const catsHtml = BOTTLE_CATEGORIES.map(
+        (c) => `<button class="shop-cat-pill ${cat === c.id ? 'active' : ''}" data-bcat="${c.id}">${c.label}</button>`
+      ).join('');
+
+      this.els.shopBody.innerHTML = `
+        <div class="shop-collection-bar">
+          <span>🧪 Crystal Bottle Collection</span>
+          <strong>${this.state.unlockedTubeSkins.length} / ${TUBE_SKINS.length} Owned</strong>
+        </div>
+        <div class="shop-cat-pills">${catsHtml}</div>
+        <div class="shop-grid-2">
+          ${filtered.map((skin) => {
+            const unlocked = this.state.unlockedTubeSkins.includes(skin.id);
+            const equipped = this.state.equippedTubeSkin === skin.id;
+            return `
+              <div class="shop-item-card ${equipped ? 'equipped' : ''}">
+                <div class="shop-bottle-preview" data-preview-skin="${skin.id}"></div>
+                <strong style="font-size:12.5px;line-height:1.2;">${skin.name}</strong>
+                <span style="font-size:10px;color:#bae6fd;line-height:1.25;">${skin.desc}</span>
+                <button class="${equipped ? 'btn-blue-3d' : unlocked ? 'btn-green-3d' : 'btn-orange-3d'} sm" data-skin="${skin.id}" style="margin-top:auto;">
+                  ${equipped ? 'Equipped' : unlocked ? 'Equip' : `${skin.price.toLocaleString()} Coins`}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      this.els.shopBody.querySelectorAll('[data-bcat]').forEach((b) => {
+        b.onclick = () => {
+          this.bottleCategory = b.dataset.bcat;
+          audio.playSelect();
+          this.renderShopTab();
+        };
+      });
 
       this.els.shopBody.querySelectorAll('[data-preview-skin]').forEach((box) => {
         box.appendChild(
@@ -995,7 +1064,7 @@ class ColorDropApp {
             this.showToast(`Unlocked ${skin.name}!`);
           } else {
             audio.playInvalid();
-            this.showToast(`Need ${skin.price - this.state.coins} more coins!`);
+            this.showToast(`Need ${(skin.price - this.state.coins).toLocaleString()} more coins!`);
             return;
           }
           this.saveState();
@@ -1007,22 +1076,52 @@ class ColorDropApp {
     }
 
     if (this.shopTab === 'themes') {
-      this.els.shopBody.innerHTML = `<div class="shop-grid-2">${AMBIENT_THEMES.map((t) => {
-        const unlocked = this.state.unlockedThemes.includes(t.id);
-        const equipped = this.state.equippedTheme === t.id;
-        return `
-          <div class="shop-item-card ${equipped ? 'equipped' : ''}">
-            <div class="theme-swatch" style="background:${t.preview};">
-              <span class="theme-swatch-badge">${t.badge || 'WORLD'}</span>
-            </div>
-            <strong style="font-size:13px;">${t.name}</strong>
-            <span style="font-size:10px;color:#bae6fd;line-height:1.25;">${t.desc || ''}</span>
-            <button class="${equipped ? 'btn-blue-3d' : unlocked ? 'btn-green-3d' : 'btn-orange-3d'} sm" data-theme="${t.id}" style="margin-top:auto;">
-              ${equipped ? 'Equipped' : unlocked ? 'Equip' : `${t.price.toLocaleString()} Coins`}
-            </button>
-          </div>
-        `;
-      }).join('')}</div>`;
+      const cat = this.worldCategory || 'all';
+      const filtered = cat === 'all' ? AMBIENT_THEMES : AMBIENT_THEMES.filter((t) => t.category === cat);
+      const catsHtml = WORLD_CATEGORIES.map(
+        (c) => `<button class="shop-cat-pill ${cat === c.id ? 'active' : ''}" data-wcat="${c.id}">${c.label}</button>`
+      ).join('');
+
+      this.els.shopBody.innerHTML = `
+        <div class="shop-collection-bar">
+          <span>🌍 Patterned Worlds Collection</span>
+          <strong>${this.state.unlockedThemes.length} / ${AMBIENT_THEMES.length} Owned</strong>
+        </div>
+        <div class="shop-cat-pills">${catsHtml}</div>
+        <div class="shop-grid-2">
+          ${filtered.map((t) => {
+            const unlocked = this.state.unlockedThemes.includes(t.id);
+            const equipped = this.state.equippedTheme === t.id;
+            return `
+              <div class="shop-item-card ${equipped ? 'equipped' : ''}">
+                <div class="theme-swatch" data-world-preview="${t.id}" style="background:${t.bgGrad || t.preview};">
+                  <span class="theme-swatch-badge">${t.badge || 'WORLD'}</span>
+                </div>
+                <strong style="font-size:12.5px;line-height:1.2;">${t.name}</strong>
+                <span style="font-size:10px;color:#bae6fd;line-height:1.25;">${t.desc || ''}</span>
+                <button class="${equipped ? 'btn-blue-3d' : unlocked ? 'btn-green-3d' : 'btn-orange-3d'} sm" data-theme="${t.id}" style="margin-top:auto;">
+                  ${equipped ? 'Equipped' : unlocked ? 'Equip' : `${t.price.toLocaleString()} Coins`}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      this.els.shopBody.querySelectorAll('[data-wcat]').forEach((b) => {
+        b.onclick = () => {
+          this.worldCategory = b.dataset.wcat;
+          audio.playSelect();
+          this.renderShopTab();
+        };
+      });
+
+      this.els.shopBody.querySelectorAll('[data-world-preview]').forEach((box) => {
+        const layer = document.createElement('div');
+        layer.className = 'theme-swatch-scene';
+        renderThemeScene(layer, box.dataset.worldPreview);
+        box.prepend(layer);
+      });
 
       this.els.shopBody.querySelectorAll('[data-theme]').forEach((btn) => {
         btn.onclick = () => {
@@ -1042,7 +1141,7 @@ class ColorDropApp {
             this.showToast(`Unlocked ${theme.name}!`);
           } else {
             audio.playInvalid();
-            this.showToast(`Need ${theme.price - this.state.coins} more coins!`);
+            this.showToast(`Need ${(theme.price - this.state.coins).toLocaleString()} more coins!`);
             return;
           }
           this.saveState();
@@ -1053,20 +1152,26 @@ class ColorDropApp {
       return;
     }
 
-    // Boosters sub-tab
-    this.els.shopBody.innerHTML = `<div class="cream-list-stack">${SHOP_BOOSTER_PACKS.map(
-      (p) => `
-      <div class="cream-card-row">
-        <div class="cream-row-top">
-          <div>
-            <strong>${p.name}</strong>
-            <div class="cream-muted">${p.desc}</div>
-          </div>
-          <button class="btn-green-3d sm" style="width:auto;min-width:96px;" data-pack="${p.id}">${p.price} Coins</button>
-        </div>
+    // Boosters sub-tab (includes Live Inventory Strip + Break Seal & Color Magnet!)
+    this.els.shopBody.innerHTML = `
+      <div class="shop-collection-bar">
+        <span>🎒 Your Boosters</span>
+        <strong>↩️${this.state.freeUndoTokens || 0} • 💡${this.state.freeHintTokens || 0} • 🔀${this.state.freeShuffleTokens || 0} • 🔑${this.state.freeUnlockTokens || 0} • 🪄${this.state.freeMagnetTokens || 0}</strong>
       </div>
-    `
-    ).join('')}</div>`;
+      <div class="cream-list-stack">${SHOP_BOOSTER_PACKS.map(
+        (p) => `
+        <div class="cream-card-row">
+          <div class="cream-row-top">
+            <div style="min-width:0;flex:1;padding-right:6px;">
+              <strong>${p.name}</strong>
+              <div class="cream-muted">${p.desc}</div>
+            </div>
+            <button class="btn-green-3d sm" style="width:auto;min-width:96px;flex-shrink:0;" data-pack="${p.id}">${p.price.toLocaleString()} Coins</button>
+          </div>
+        </div>
+      `
+      ).join('')}</div>
+    `;
 
     this.els.shopBody.querySelectorAll('[data-pack]').forEach((btn) => {
       btn.onclick = () => {
@@ -1074,21 +1179,26 @@ class ColorDropApp {
         if (!pack) return;
         if (this.state.coins < pack.price) {
           audio.playInvalid();
-          this.showToast(`Need ${pack.price - this.state.coins} more coins!`);
+          this.showToast(`Need ${(pack.price - this.state.coins).toLocaleString()} more coins!`);
           return;
         }
         this.state.coins -= pack.price;
         if (pack.type === 'undo') this.state.freeUndoTokens = (this.state.freeUndoTokens || 0) + pack.amount;
         else if (pack.type === 'hint') this.state.freeHintTokens = (this.state.freeHintTokens || 0) + pack.amount;
         else if (pack.type === 'shuffle') this.state.freeShuffleTokens = (this.state.freeShuffleTokens || 0) + pack.amount;
+        else if (pack.type === 'unlock') this.state.freeUnlockTokens = (this.state.freeUnlockTokens || 0) + pack.amount;
+        else if (pack.type === 'magnet') this.state.freeMagnetTokens = (this.state.freeMagnetTokens || 0) + pack.amount;
         else if (pack.type === 'bundle') {
           this.state.freeUndoTokens = (this.state.freeUndoTokens || 0) + pack.amount;
           this.state.freeHintTokens = (this.state.freeHintTokens || 0) + pack.amount;
           this.state.freeShuffleTokens = (this.state.freeShuffleTokens || 0) + pack.amount;
+          this.state.freeUnlockTokens = (this.state.freeUnlockTokens || 0) + 3;
+          this.state.freeMagnetTokens = (this.state.freeMagnetTokens || 0) + 2;
         }
         audio.playCoin();
         this.saveState();
         this.renderTopBar();
+        this.renderShopTab();
         this.showToast(`Purchased ${pack.name}!`);
       };
     });
@@ -1537,15 +1647,24 @@ class ColorDropApp {
   }
 
   /* ===========================================================
-     GAMEPLAY ENGINE, ANIMATIONS & SMART 3-LEVEL AD FLOW
+     GAMEPLAY ENGINE, ANIMATIONS & SMART 7-LEVEL AD FLOW
      =========================================================== */
   showGameScreen({ showLevelIntro = true } = {}) {
+    // Safety auto-heal in case a stale already-solved board was loaded
+    if (
+      !Array.isArray(this.state.tubes) ||
+      this.state.tubes.length === 0 ||
+      (!this.state.isBoardCompleted && isBoardSolved(this.state.tubes, this.state.capacity))
+    ) {
+      this.prepareLevelData(this.state.currentLevel, this.state.boardMode, this.state.dailyDateKey);
+    }
     this.activeScreen = 'game';
     this.els.hubScreen.classList.add('hidden');
     this.els.gameScreen.classList.remove('hidden');
     this.shouldAnimateIntro = showLevelIntro;
     this.renderAll();
     this.shouldAnimateIntro = false;
+    this.checkAndHandleStuck({ openModal: false });
     if (showLevelIntro) this.playLevelStartBanner();
   }
 
@@ -1590,9 +1709,11 @@ class ColorDropApp {
   }
 
   applyEquippedTheme() {
-    const theme = AMBIENT_THEMES.find((t) => t.id === this.state.equippedTheme) || AMBIENT_THEMES[0];
-    AMBIENT_THEMES.forEach((t) => document.body.classList.remove(t.className));
-    document.body.classList.add(theme.className);
+    const theme = THEME_MAP[this.state.equippedTheme] || AMBIENT_THEMES[0];
+    if (theme.bgGrad) {
+      document.body.style.setProperty('--bg-grad', theme.bgGrad);
+      document.documentElement.style.setProperty('--bg-grad', theme.bgGrad);
+    }
     renderThemeScene(this.els.themeSceneLayer, theme.id);
   }
 
@@ -1673,6 +1794,7 @@ class ColorDropApp {
     this.shouldAnimateIntro = true;
     this.renderAll();
     this.shouldAnimateIntro = false;
+    this.checkAndHandleStuck({ openModal: false });
 
     if (this.state.restartsOnCurrentLevel >= 3) {
       this.showToast('Skip Level unlocked in the bottom bar!');
@@ -1752,6 +1874,12 @@ class ColorDropApp {
     this.els.badgeShuffle.textContent = totalShuf > 0 ? String(totalShuf) : 'AD';
     this.els.badgeShuffle.classList.toggle('ad-tag', totalShuf <= 0);
 
+    const totalMagic = (this.state.freeUnlockTokens || 0) + (this.state.freeMagnetTokens || 0);
+    if (this.els.badgeMagic) {
+      this.els.badgeMagic.textContent = totalMagic > 0 ? String(totalMagic) : '🪙';
+      this.els.badgeMagic.classList.toggle('ad-tag', totalMagic <= 0);
+    }
+
     this.els.btnSkip.classList.toggle(
       'hidden',
       (this.state.restartsOnCurrentLevel || 0) < 3 || cfg.mode === 'daily'
@@ -1821,7 +1949,7 @@ class ColorDropApp {
   }
 
   /**
-   * Instant <1ms DOM selection update (no full SVG board rebuild on tap!)
+   * Instant <1ms DOM selection update — clean minimal lift, ZERO target spoilers so the puzzle stays brain-teasing!
    */
   updateSelectionVisuals() {
     this.els.board?.classList.remove('level-intro');
@@ -1831,11 +1959,70 @@ class ColorDropApp {
       if (this.busyTubes.has(i)) return;
       const isSel = i === this.selectedTube;
       w.classList.toggle('selected', isSel);
+      w.classList.remove('valid-target');
       const outline = w.querySelector('.bottle-outline');
       if (outline) {
-        outline.setAttribute('stroke', isSel ? '#FFE047' : 'rgba(232, 246, 255, 0.94)');
-        outline.setAttribute('stroke-width', isSel ? '3.5' : '2.5');
+        outline.setAttribute('stroke', isSel ? 'rgba(255, 244, 185, 0.96)' : 'rgba(232, 246, 255, 0.94)');
+        outline.setAttribute('stroke-width', isSel ? '2.8' : '2.4');
       }
+    });
+  }
+
+  /**
+   * Bulletproof Always-On Deadlock & Ping-Pong Loop Detection:
+   * Shows the pulsing Stuck Warning Pill AND pops up the Rescue Modal (Watch Ad OR Coins +1 Bottle).
+   */
+  checkAndHandleStuck({ openModal = false } = {}) {
+    clearTimeout(this.stuckModalTimer);
+    if (this.state.isBoardCompleted || !Array.isArray(this.state.tubes) || this.state.tubes.length === 0) {
+      this.isBoardStuck = false;
+      this.els.stuckAlertPill?.classList.add('hidden');
+      return false;
+    }
+
+    const cap = this.state.capacity;
+    if (isBoardSolved(this.state.tubes, cap)) {
+      this.isBoardStuck = false;
+      this.els.stuckAlertPill?.classList.add('hidden');
+      return false;
+    }
+
+    const stuck = !hasUsefulProgressMove(
+      this.state.tubes,
+      cap,
+      this.state.veiledCounts || [],
+      this.state.stoneCounts || []
+    );
+
+    this.isBoardStuck = stuck;
+    this.els.stuckAlertPill?.classList.toggle('hidden', !stuck);
+
+    if (stuck && openModal && this.activeScreen === 'game' && !this.isAccountBanned) {
+      this.stuckModalTimer = setTimeout(() => {
+        if (this.isBoardStuck && !this.state.isBoardCompleted && this.activePours === 0) {
+          audio.playInvalid();
+          haptics.warning();
+          this.openRescueStuckModal();
+        }
+      }, 240);
+    }
+    return stuck;
+  }
+
+  openRescueStuckModal() {
+    if (this.isAccountBanned || this.state.isBoardCompleted) return;
+    const used = this.state.extraTubesAdded || 0;
+    const coinCost = used === 0 ? 300 : 500;
+    this.modals.openStuckModal({
+      coinCost,
+      currentCoins: this.state.coins || 0,
+      extraAdded: used,
+      onWatchAdTube: () => this.executeWatchAdExtraTube(),
+      onBuyCoinTube: () => this.executeBuyCoinExtraTube(coinCost),
+      onAddTube: () => this.handleAddExtraTube(),
+      onShuffle: () => this.handleShuffle(),
+      onUndo: () => this.handleUndo(),
+      onRestart: () => this.restartCurrentLevel(),
     });
   }
 
@@ -1864,7 +2051,17 @@ class ColorDropApp {
     }
 
     if (this.selectedTube === -1) {
-      if (tubes[idx].length === 0 || isTubeCompleted(tubes[idx], cap)) return;
+      if (tubes[idx].length === 0 || isTubeCompleted(tubes[idx], cap)) {
+        if (this.isBoardStuck) this.openRescueStuckModal();
+        return;
+      }
+      // If board is completely out of useful moves, pop up rescue help right away on tap!
+      if (this.isBoardStuck && !hasAnyValidMove(tubes, cap, veiled, stones)) {
+        audio.playInvalid();
+        haptics.warning();
+        this.openRescueStuckModal();
+        return;
+      }
       this.selectedTube = idx;
       audio.playSelect();
       haptics.tap();
@@ -1898,6 +2095,9 @@ class ColorDropApp {
       }
       this.selectedTube = tubes[dstIdx].length > 0 && !isTubeCompleted(tubes[dstIdx], cap) ? dstIdx : -1;
       this.updateSelectionVisuals();
+      if (this.isBoardStuck) {
+        this.openRescueStuckModal();
+      }
       return;
     }
 
@@ -2058,14 +2258,11 @@ class ColorDropApp {
 
       if (this.activePours === 0 && !this.state.isBoardCompleted) {
         if (isBoardSolved(this.state.tubes, cap)) {
+          this.isBoardStuck = false;
+          this.els.stuckAlertPill?.classList.add('hidden');
           this.handleLevelWin();
-        } else if (!hasAnyValidMove(this.state.tubes, cap, this.state.veiledCounts, this.state.stoneCounts)) {
-          this.modals.openStuckModal({
-            onAddTube: () => this.handleAddExtraTube(),
-            onShuffle: () => this.handleShuffle(),
-            onUndo: () => this.handleUndo(),
-            onRestart: () => this.restartCurrentLevel(),
-          });
+        } else {
+          this.checkAndHandleStuck({ openModal: true });
         }
       }
     }
@@ -2089,7 +2286,8 @@ class ColorDropApp {
       this.state.playerStats.winStreak
     );
 
-    // Track consecutive levels without ads for Smart Force-Interstitial every 3 levels
+    // Track consecutive levels without ads for Smart Force-Interstitial every 7 levels
+    // (Resets to 0 immediately if the player watched ANY rewarded ad!)
     if (this.state.rewardedWatchedThisLevel) {
       this.state.levelsSinceLastAd = 0;
     } else {
@@ -2150,11 +2348,11 @@ class ColorDropApp {
           return ok;
         },
         onNextLevel: async () => {
-          // Force short interstitial after 3 levels ONLY if player watched zero ads during those 3 levels!
+          // Force short interstitial after 7 consecutive passed levels ONLY if player watched zero rewarded ads!
           await admob.showInterstitialIfEligible({
             levelsSinceLastAd: this.state.levelsSinceLastAd || 0,
             rewardedWatchedThisLevel: this.state.rewardedWatchedThisLevel,
-            noAdsPurchased: this.state.noAdsPurchased,
+            noAdsPurchased: this.isAdFreeActive(),
           });
           if (cfg.mode === 'daily') {
             this.prepareLevelData(this.state.unlockedLevel || 1, 'standard', null);
@@ -2205,6 +2403,7 @@ class ColorDropApp {
     haptics.tap();
     this.saveState();
     this.renderAll();
+    this.checkAndHandleStuck({ openModal: false });
   }
 
   commitAddSingleEmptyTube(label = 'Added +1 Empty Bottle!') {
@@ -2218,7 +2417,42 @@ class ColorDropApp {
     haptics.success();
     this.saveState();
     this.renderAll();
+    this.checkAndHandleStuck({ openModal: false });
     this.showToast(label);
+  }
+
+  async executeWatchAdExtraTube() {
+    if (this.isAdBusy || this.activePours > 0 || this.isAccountBanned) return;
+    if ((this.state.extraTubesAdded || 0) >= 2) {
+      this.showToast('Maximum 2 extra bottles per level!');
+      return;
+    }
+    this.isAdBusy = true;
+    this.els.btnAddTube.disabled = true;
+    try {
+      const earned = await admob.showRewarded('+1 Extra Bottle');
+      if (!earned) return;
+      this.commitAddSingleEmptyTube('Added +1 Empty Bottle!');
+    } finally {
+      this.isAdBusy = false;
+      this.renderHUD();
+    }
+  }
+
+  executeBuyCoinExtraTube(coinCost) {
+    if (this.activePours > 0 || this.isAccountBanned) return;
+    if ((this.state.extraTubesAdded || 0) >= 2) {
+      this.showToast('Maximum 2 extra bottles per level!');
+      return;
+    }
+    if ((this.state.coins || 0) < coinCost) {
+      audio.playInvalid();
+      this.showToast(`Need ${coinCost - (this.state.coins || 0)} more coins!`);
+      return;
+    }
+    this.state.coins -= coinCost;
+    this.commitAddSingleEmptyTube(`Bought +1 Empty Bottle (-${coinCost} Coins)!`);
+    this.scheduleCloudSync(true);
   }
 
   async handleAddExtraTube() {
@@ -2234,29 +2468,8 @@ class ColorDropApp {
       coinCost,
       currentCoins: this.state.coins || 0,
       extraAdded: used,
-      onWatchAd: async () => {
-        if (this.isAdBusy) return;
-        this.isAdBusy = true;
-        this.els.btnAddTube.disabled = true;
-        try {
-          const earned = await admob.showRewarded('+1 Extra Bottle');
-          if (!earned) return;
-          this.commitAddSingleEmptyTube('Added +1 Empty Bottle!');
-        } finally {
-          this.isAdBusy = false;
-          this.renderHUD();
-        }
-      },
-      onBuyCoins: () => {
-        if ((this.state.coins || 0) < coinCost) {
-          audio.playInvalid();
-          this.showToast(`Need ${coinCost - (this.state.coins || 0)} more coins!`);
-          return;
-        }
-        this.state.coins -= coinCost;
-        this.commitAddSingleEmptyTube(`Bought +1 Empty Bottle (-${coinCost} Coins)!`);
-        this.syncCloudSafe();
-      },
+      onWatchAd: () => this.executeWatchAdExtraTube(),
+      onBuyCoins: () => this.executeBuyCoinExtraTube(coinCost),
     });
   }
 
@@ -2300,11 +2513,18 @@ class ColorDropApp {
     this.shouldAnimateIntro = true;
     this.renderAll();
     this.shouldAnimateIntro = false;
+    this.checkAndHandleStuck({ openModal: false });
     this.showToast('Board Shuffled!');
   }
 
   async handleHint() {
     if (this.activePours > 0) return;
+
+    // If board is already stuck, don't waste the player's Hint — open Rescue Options directly!
+    if (this.checkAndHandleStuck({ openModal: false })) {
+      this.openRescueStuckModal();
+      return;
+    }
 
     if ((this.state.freeHintTokens || 0) > 0) {
       this.state.freeHintTokens--;
@@ -2321,8 +2541,9 @@ class ColorDropApp {
       this.state.stoneCounts
     );
     if (!solution || solution.length === 0) {
-      this.showToast('Try Undo, Shuffle, or +1 Bottle!');
+      this.showToast('No direct path left — Add +1 Bottle or Shuffle!');
       this.renderHUD();
+      this.openRescueStuckModal();
       return;
     }
 
@@ -2343,6 +2564,191 @@ class ColorDropApp {
     if (!earned) return;
     this.state.unlockedLevel = Math.max(this.state.unlockedLevel || 1, cfg.level + 1);
     this.startLevel(cfg.level + 1, 'standard', null);
+  }
+
+  handleOpenMagicModal() {
+    if (this.activePours > 0 || this.isAccountBanned || this.state.isBoardCompleted) return;
+    const hasLocks =
+      (this.state.veiledCounts || []).some((v) => v > 0) ||
+      (this.state.stoneCounts || []).some((s) => s > 0);
+    audio.playSelect();
+    this.modals.openMagicBoostersModal({
+      unlockTokens: this.state.freeUnlockTokens || 0,
+      magnetTokens: this.state.freeMagnetTokens || 0,
+      unlockCoinCost: 1500,
+      magnetCoinCost: 2500,
+      currentCoins: this.state.coins || 0,
+      hasLocks,
+      onUseUnlock: () => this.executeBreakSealBooster(),
+      onUseMagnet: () => this.executeColorMagnetBooster(),
+    });
+  }
+
+  executeBreakSealBooster() {
+    if (this.activePours > 0 || this.isAccountBanned) return;
+    const veiled = this.state.veiledCounts || [];
+    const stones = this.state.stoneCounts || [];
+    let targetIdx = -1;
+    for (let i = 0; i < this.state.tubes.length; i++) {
+      if ((veiled[i] || 0) > 0 || (stones[i] || 0) > 0) {
+        targetIdx = i;
+        break;
+      }
+    }
+    if (targetIdx === -1) {
+      this.showToast('No locked bottles on this level!');
+      return;
+    }
+
+    const coinCost = 1500;
+    if ((this.state.freeUnlockTokens || 0) > 0) {
+      this.state.freeUnlockTokens--;
+    } else if ((this.state.coins || 0) >= coinCost) {
+      this.state.coins -= coinCost;
+      this.scheduleCloudSync(true);
+    } else {
+      audio.playInvalid();
+      this.showToast(`Need ${(coinCost - (this.state.coins || 0)).toLocaleString()} more Coins!`);
+      return;
+    }
+
+    this.state.undoStack.push({
+      tubes: cloneTubes(this.state.tubes),
+      mysteryRevealed: cloneRevealed(this.state.mysteryRevealed),
+      veiledCounts: veiled.slice(),
+      stoneCounts: stones.slice(),
+      cratesCompleted: (this.state.cratesCompleted || []).slice(),
+    });
+
+    if (veiled[targetIdx] > 0) veiled[targetIdx] = 0;
+    if (stones[targetIdx] > 0) stones[targetIdx] = 0;
+    this.selectedTube = -1;
+    this.saveState();
+    this.renderHUD();
+    this.refreshTubeInPlace(targetIdx, { justUnlocked: true });
+    playUnlockBurst(this.els.board, this.els.pourSvg, targetIdx);
+    audio.playUnlock();
+    haptics.success();
+    this.checkAndHandleStuck({ openModal: false });
+    this.showToast('🔑 Seal Broken! Bottle Unlocked!');
+  }
+
+  async executeColorMagnetBooster() {
+    if (this.activePours > 0 || this.isAccountBanned || this.state.isBoardCompleted) return;
+    const tubes = this.state.tubes;
+    const cap = this.state.capacity;
+    const veiled = this.state.veiledCounts || [];
+    const stones = this.state.stoneCounts || [];
+
+    const colorCounts = {};
+    for (let i = 0; i < tubes.length; i++) {
+      if (isTubeLocked(i, veiled, stones) || isTubeCompleted(tubes[i], cap)) continue;
+      for (const c of tubes[i]) colorCounts[c] = (colorCounts[c] || 0) + 1;
+    }
+    const candidateColor = Object.keys(colorCounts).find((c) => colorCounts[c] >= cap);
+    if (!candidateColor) {
+      this.showToast('Unlock sealed bottles first to use Color Magnet!');
+      return;
+    }
+
+    let dstIdx = tubes.findIndex((t, i) => t.length === 0 && !isTubeLocked(i, veiled, stones));
+    if (dstIdx === -1) {
+      let bestScore = -1;
+      for (let i = 0; i < tubes.length; i++) {
+        if (isTubeLocked(i, veiled, stones) || isTubeCompleted(tubes[i], cap)) continue;
+        const cnt = tubes[i].filter((c) => c === candidateColor).length;
+        if (cnt > bestScore) {
+          bestScore = cnt;
+          dstIdx = i;
+        }
+      }
+    }
+    if (dstIdx === -1) {
+      this.showToast('No available bottle for Color Magnet!');
+      return;
+    }
+
+    const displaced = tubes[dstIdx].filter((c) => c !== candidateColor);
+    let freeOtherSlots = 0;
+    for (let i = 0; i < tubes.length; i++) {
+      if (i === dstIdx || isTubeLocked(i, veiled, stones) || isTubeCompleted(tubes[i], cap)) continue;
+      const nonCand = tubes[i].filter((c) => c !== candidateColor).length;
+      freeOtherSlots += cap - nonCand;
+    }
+    if (freeOtherSlots < displaced.length) {
+      this.showToast('Add +1 Bottle first so Color Magnet has space!');
+      return;
+    }
+
+    const coinCost = 2500;
+    if ((this.state.freeMagnetTokens || 0) > 0) {
+      this.state.freeMagnetTokens--;
+    } else if ((this.state.coins || 0) >= coinCost) {
+      this.state.coins -= coinCost;
+      this.scheduleCloudSync(true);
+    } else {
+      audio.playInvalid();
+      this.showToast(`Need ${(coinCost - (this.state.coins || 0)).toLocaleString()} more Coins!`);
+      return;
+    }
+
+    this.state.undoStack.push({
+      tubes: cloneTubes(tubes),
+      mysteryRevealed: cloneRevealed(this.state.mysteryRevealed),
+      veiledCounts: veiled.slice(),
+      stoneCounts: stones.slice(),
+      cratesCompleted: (this.state.cratesCompleted || []).slice(),
+    });
+
+    let collected = 0;
+    for (let i = 0; i < tubes.length; i++) {
+      if (isTubeLocked(i, veiled, stones) || isTubeCompleted(tubes[i], cap)) continue;
+      const kept = [];
+      for (const c of tubes[i]) {
+        if (c === candidateColor && collected < cap) collected++;
+        else kept.push(c);
+      }
+      tubes[i] = kept;
+    }
+    const leftovers = tubes[dstIdx].slice();
+    tubes[dstIdx] = Array(cap).fill(candidateColor);
+    for (const drop of leftovers) {
+      for (let i = 0; i < tubes.length; i++) {
+        if (i === dstIdx || isTubeLocked(i, veiled, stones) || isTubeCompleted(tubes[i], cap)) continue;
+        if (tubes[i].length < cap) {
+          tubes[i].push(drop);
+          break;
+        }
+      }
+    }
+
+    for (let i = 0; i < tubes.length; i++) {
+      const row = this.state.mysteryRevealed[i] || [];
+      this.state.mysteryRevealed[i] = tubes[i].map((_, idx) =>
+        idx === tubes[i].length - 1 ? true : row[idx] !== false
+      );
+    }
+
+    if ((this.state.crateTargets || []).includes(candidateColor) && !this.state.cratesCompleted.includes(candidateColor)) {
+      this.state.cratesCompleted.push(candidateColor);
+    }
+    const unlockedNow = advanceLocksOnBottleComplete(this.state.veiledCounts, this.state.stoneCounts);
+
+    this.selectedTube = -1;
+    this.hintPair = null;
+    this.saveState();
+    this.renderAll();
+    playBottleCompleteBurst(this.els.board, this.els.pourSvg, dstIdx, candidateColor);
+    unlockedNow.forEach((ui) => playUnlockBurst(this.els.board, this.els.pourSvg, ui));
+    audio.playTubeComplete(2);
+    haptics.bottleComplete();
+    this.showToast('🪄 Color Magnet Sealed 1 Bottle!');
+
+    if (isBoardSolved(this.state.tubes, cap)) {
+      this.handleLevelWin();
+    } else {
+      this.checkAndHandleStuck({ openModal: true });
+    }
   }
 
   openSettingsModal() {
@@ -2519,7 +2925,13 @@ class ColorDropApp {
     this.els.btnHint.onclick = () => this.handleHint();
     this.els.btnAddTube.onclick = () => this.handleAddExtraTube();
     this.els.btnShuffle.onclick = () => this.handleShuffle();
+    if (this.els.btnMagic) {
+      this.els.btnMagic.onclick = () => this.handleOpenMagicModal();
+    }
     this.els.btnSkip.onclick = () => this.handleSkipLevel();
+    if (this.els.stuckAlertPill) {
+      this.els.stuckAlertPill.onclick = () => this.openRescueStuckModal();
+    }
   }
 }
 

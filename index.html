@@ -7,6 +7,11 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
   <meta name="theme-color" content="#0b1038" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="preload" as="image" href="/logo.png" fetchpriority="high" />
   <link rel="icon" type="image/png" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>ColorDrop: Color Sort Puzzle</title>
@@ -24,10 +29,15 @@
       </div>
     </div>
 
-    <!-- Animated Studio Splash Screen -->
+    <!-- Instant First-Paint Animated Studio Splash Screen (Zero JS Delay!) -->
     <section id="splash-screen" class="splash-screen">
       <div class="splash-content">
-        <div class="splash-hero-bottles" id="splash-bottles"></div>
+        <div class="splash-hero-bottles" id="splash-bottles">
+          <div class="splash-logo-orb">
+            <div class="splash-orb-ring"></div>
+            <img src="/logo.png" alt="ColorDrop" class="splash-logo-img" decoding="sync" fetchpriority="high" />
+          </div>
+        </div>
         <h1 class="game-logo-title">
           <span class="logo-color">Color</span><span class="logo-drop">Drop</span>
         </h1>
@@ -143,7 +153,7 @@
               </div>
               <div class="mini-sep"></div>
               <div class="mini-stat">
-                <strong id="home-stat-skins">1/10</strong>
+                <strong id="home-stat-skins">1/62</strong>
                 <span>Bottles</span>
               </div>
             </div>
@@ -176,10 +186,10 @@
           </div>
 
           <div class="shop-subtabs" id="shop-subtabs">
-            <button class="shop-subtab active" data-shop-tab="featured">VIP &amp; Gold</button>
+            <button class="shop-subtab active" data-shop-tab="featured">VIP</button>
             <button class="shop-subtab" data-shop-tab="skins">Bottles</button>
             <button class="shop-subtab" data-shop-tab="themes">Worlds</button>
-            <button class="shop-subtab" data-shop-tab="boosters">Boosters</button>
+            <button class="shop-subtab" data-shop-tab="boosters">Boosts</button>
           </div>
 
           <div class="shop-scroll-body" id="shop-scroll-body"></div>
@@ -290,6 +300,11 @@
         <span id="combo-text">2x FLOW COMBO! +20</span>
       </div>
 
+      <!-- Persistent Clickable Stuck Warning Pill (stays visible if user closes No Moves modal while still stuck) -->
+      <button id="stuck-alert-pill" class="stuck-alert-pill hidden" type="button" aria-live="assertive">
+        <span>⚠️ No Moves Left • Tap for +1 Bottle or Shuffle</span>
+      </button>
+
       <!-- Spacious Crystal Playfield -->
       <main class="playfield" id="playfield">
         <div class="tubes-board" id="tubes-board"></div>
@@ -321,6 +336,12 @@
           <span class="booster-badge" id="badge-shuffle">2</span>
           <span class="booster-ico" id="ico-shuffle"></span>
           <span class="booster-lbl">Shuffle</span>
+        </button>
+
+        <button class="booster-squircle b-magic" id="btn-magic" title="Magic Boosters (Break Seal &amp; Color Magnet)">
+          <span class="booster-badge" id="badge-magic">2</span>
+          <span class="booster-ico" id="ico-magic"></span>
+          <span class="booster-lbl">Magic</span>
         </button>
 
         <button class="booster-squircle b-gold skip-btn hidden" id="btn-skip" title="Skip Level">
