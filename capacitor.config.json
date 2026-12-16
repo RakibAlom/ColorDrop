@@ -7,6 +7,9 @@
     "backgroundColor": "#0b1021"
   },
   "plugins": {
+    "SystemBars": {
+      "insetsHandling": "disable"
+    },
     "SafeArea": {
       "statusBarStyle": "DARK",
       "navigationBarStyle": "DARK",

@@ -258,33 +258,37 @@
     <!-- Full-Screen Crystal Gameplay Screen -->
     <section id="game-screen" class="screen game-shell hidden">
       <header class="game-top-hud" id="hud-header">
-        <div class="top-bar-left">
-          <div class="cream-coin-pill compact" id="hud-coins-pill">
-            <span class="coin-drop-emblem" id="hud-coin-icon"></span>
-            <span class="coin-amount" id="hud-coins">250</span>
+        <div class="game-hud-controls">
+          <div class="top-bar-left">
+            <button class="studio-ico-btn s-blue compact" id="btn-home" title="Home" aria-label="Home"></button>
+            <div class="cream-coin-pill compact" id="hud-coins-pill">
+              <span class="coin-drop-emblem" id="hud-coin-icon"></span>
+              <span class="coin-amount" id="hud-coins">250</span>
+            </div>
           </div>
-          <button class="studio-ico-btn s-blue compact" id="btn-home" title="Home" aria-label="Home"></button>
-        </div>
 
-        <div class="hud-center-title">
-          <div class="level-banner-title" id="hud-level-title">Level 1</div>
-          <div class="level-sub-meta">
-            <span id="hud-solved-count">0 Passed</span>
-            <span>•</span>
-            <span id="hud-moves">0 Moves</span>
+          <div class="top-bar-right">
+            <button class="studio-ico-btn s-blue compact" id="btn-restart" title="Restart Level" aria-label="Restart"></button>
+            <button class="studio-ico-btn s-purple compact" id="btn-settings" title="Settings" aria-label="Settings"></button>
           </div>
         </div>
 
-        <div class="top-bar-right">
-          <button class="studio-ico-btn s-blue compact" id="btn-restart" title="Restart Level" aria-label="Restart"></button>
-          <button class="studio-ico-btn s-purple compact" id="btn-settings" title="Settings" aria-label="Settings"></button>
+        <div class="hud-level-stage">
+          <div class="hud-center-title">
+            <div class="level-banner-title" id="hud-level-title">Level 1</div>
+            <div class="level-sub-meta">
+              <span class="meta-stat passed" id="hud-solved-count">0 Passed</span>
+              <span class="meta-dot" aria-hidden="true">•</span>
+              <span class="meta-stat moves" id="hud-moves">0 Moves</span>
+            </div>
+          </div>
+
+          <!-- Special Level Archetype Tags -->
+          <div class="sub-status-bar" id="sub-status-bar">
+            <div class="sub-tags" id="sub-tags"></div>
+          </div>
         </div>
       </header>
-
-      <!-- Special Level Archetype Tags -->
-      <div class="sub-status-bar" id="sub-status-bar">
-        <div class="sub-tags" id="sub-tags"></div>
-      </div>
 
       <!-- 3D Purple Floating Shelf with Rope-Handled Color Crates -->
       <div id="crates-tray" class="crates-tray hidden"></div>

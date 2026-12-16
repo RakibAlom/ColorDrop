@@ -109,6 +109,14 @@ class AdMobService {
     }
   }
 
+  _normalizeBannerHeight(rawHeight) {
+    const num = Number(rawHeight) || 0;
+    if (num <= 0) return 0;
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const logical = num > 120 && dpr > 1.25 ? num / dpr : num;
+    return Math.max(48, Math.min(96, Math.round(logical)));
+  }
+
   setTopBannerOffsetPx(px) {
     const safePx = Math.max(0, Math.round(Number(px) || 0));
     document.documentElement.style.setProperty('--admob-top-offset', `${safePx}px`);
@@ -157,13 +165,19 @@ class AdMobService {
       }
 
       await AdMob.addListener(BannerAdPluginEvents.SizeChanged, (info) => {
-        if (info && typeof info.height === 'number' && info.height > 0) {
-          this.pendingBannerHeight = info.height;
+        if (info && typeof info.height === 'number') {
+          if (info.height <= 0) {
+            this.bannerVisible = false;
+            this.setTopBannerOffsetPx(0);
+            return;
+          }
+          const normalizedHeight = this._normalizeBannerHeight(info.height);
+          this.pendingBannerHeight = normalizedHeight;
           if (this.bannerVisible) {
-            this.setTopBannerOffsetPx(info.height);
+            this.setTopBannerOffsetPx(normalizedHeight);
           }
           if (info.width && info.height) {
-            this.diagnostics.bannerSize = `${info.width}x${info.height}`;
+            this.diagnostics.bannerSize = `${info.width}x${normalizedHeight}`;
           }
         }
       });
@@ -250,8 +264,8 @@ class AdMobService {
       try {
         const adaptive = await AdMob.getAdaptiveBannerSize();
         if (adaptive?.height) {
-          // Cache height only — DO NOT reserve empty gap until BannerAdPluginEvents.Loaded fires!
-          this.pendingBannerHeight = adaptive.height;
+          // Cache logical height only — DO NOT reserve empty gap until BannerAdPluginEvents.Loaded fires!
+          this.pendingBannerHeight = this._normalizeBannerHeight(adaptive.height);
         }
       } catch {}
 

@@ -59,6 +59,12 @@ function countryCodeToFlag(code) {
   return String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65, 0x1f1e6 + c.charCodeAt(1) - 65);
 }
 
+function formatCoinBalance(n) {
+  const num = Math.max(0, Math.floor(Number(n) || 0));
+  if (num >= 10000000) return `${(num / 1000000).toFixed(1)}M`;
+  return num.toLocaleString('en-US');
+}
+
 function formatPlayTime(sec) {
   const s = Math.max(0, Math.floor(sec || 0));
   const hrs = Math.floor(s / 3600);
@@ -292,9 +298,9 @@ class ColorDropApp {
       if (!this.state.installReported) {
         this.state.installReported = true;
         this.saveState();
-        cloudApi.trackEvent(this.state, 'app_install', { version: '4.1.0' }).catch(() => {});
+        cloudApi.trackEvent(this.state, 'app_install', { version: '4.1.3' }).catch(() => {});
       }
-      cloudApi.trackEvent(this.state, 'session_start', { version: '4.1.0' }).catch(() => {});
+      cloudApi.trackEvent(this.state, 'session_start', { version: '4.1.3' }).catch(() => {});
     };
 
     setTimeout(bootBackgroundServices, 60);
@@ -654,7 +660,7 @@ class ColorDropApp {
 
   renderTopBar() {
     const totalStars = Object.values(this.state.levelStars || {}).reduce((a, b) => a + (Number(b) || 0), 0);
-    this.els.homeCoins.textContent = String(this.state.coins);
+    this.els.homeCoins.textContent = formatCoinBalance(this.state.coins);
     this.els.homeStarsTop.textContent = String(totalStars);
   }
 
@@ -1838,7 +1844,7 @@ class ColorDropApp {
       cfg.mode === 'daily' ? `Daily ${cfg.dateKey.slice(5)}` : `Level ${cfg.level}`;
     this.els.hudSolvedCount.textContent = `${(this.state.completedLevels || []).length} Passed`;
     this.els.hudMoves.textContent = `${this.state.moveCount} Moves`;
-    this.els.hudCoins.textContent = String(this.state.coins);
+    this.els.hudCoins.textContent = formatCoinBalance(this.state.coins);
 
     const tags = [];
     if (cfg.mode === 'daily') tags.push('<span class="tag-chip daily">Daily Challenge</span>');
@@ -1868,7 +1874,7 @@ class ColorDropApp {
 
     const extraLeft = 2 - (this.state.extraTubesAdded || 0);
     this.els.btnAddTube.disabled = extraLeft <= 0;
-    this.els.badgeTube.textContent = extraLeft > 0 ? 'AD/🪙' : 'MAX';
+    this.els.badgeTube.textContent = extraLeft > 0 ? 'AD/COIN' : 'MAX';
 
     const totalShuf = this.state.freeShuffleTokens || 0;
     this.els.badgeShuffle.textContent = totalShuf > 0 ? String(totalShuf) : 'AD';
@@ -1876,7 +1882,7 @@ class ColorDropApp {
 
     const totalMagic = (this.state.freeUnlockTokens || 0) + (this.state.freeMagnetTokens || 0);
     if (this.els.badgeMagic) {
-      this.els.badgeMagic.textContent = totalMagic > 0 ? String(totalMagic) : '🪙';
+      this.els.badgeMagic.textContent = totalMagic > 0 ? String(totalMagic) : 'COIN';
       this.els.badgeMagic.classList.toggle('ad-tag', totalMagic <= 0);
     }
 

@@ -216,7 +216,7 @@ INSERT IGNORE INTO `app_config` (`config_key`, `config_value`) VALUES
   ('mcp_mode', 'full'),
   ('mcp_api_key', 'cd_mcp_live_8c74b91a6e3d502f4b8e1c9a7d204f63e8a1b5c9d2f47061'),
   ('mcp_ip_whitelist', ''),
-  ('apk_version', '4.1.1');
+  ('apk_version', '4.1.3');
 
 -- Default Super Admin Account
 -- Email: admin@colordrop.rakibalom.com
